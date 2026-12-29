@@ -2,7 +2,7 @@
 path :           app/auth/register/page.tsx
 tag :            ["auth", "register", "page", "form", "zod", "ux",
                   "password", "avatar", "terms", "controlled-checkbox"]
-projectId :      <UltimateBaseApp>
+projectId :      <genesis>
 type :           page
 generic :        false
 

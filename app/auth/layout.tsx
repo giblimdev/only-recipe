@@ -1,7 +1,7 @@
 /*
 path :           app/(public)/auth/layout.tsx
 tag :            ["auth", "layout", "public", "centered", "card", "ux", "color"]
-projectId :      <UltimateBaseApp>
+projectId :      <genesis>
 type :           layout
 generic :        false
 

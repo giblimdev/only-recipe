@@ -1,7 +1,7 @@
 /*
 path :           app/store/page.tsx
 tag :            ["store", "workspace", "selector", "pro", "entree"]
-projectId:       <UltimateBaseApp>
+projectId:       <MiamMiamListo>
 type :           page
 generic:         false
 
