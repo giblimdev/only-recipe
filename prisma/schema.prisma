@@ -541,7 +541,8 @@ model GalleryItem {
 model Workspace {
   id           String          @id @default(cuid())
   name         String
-  slug         String          @unique
+  slug         String          @unique    
+  logoUrl String?
   description  String?
   status       WorkspaceStatus @default(PENDING_REVIEW)
   displayOrder Int             @default(0)

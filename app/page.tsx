@@ -89,7 +89,7 @@ export default function Home() {
 
           <nav className="hidden items-center gap-8 text-sm font-medium md:flex">
             <Link href="/" className="text-orange-500">Accueil</Link>
-            <Link href="/restaurants" className="hover:text-orange-500">Restaurants</Link>
+            <Link href="/store" className="hover:text-orange-500">Store</Link>
             <Link href="/categories" className="hover:text-orange-500">Catégories</Link>
             <Link href="/about" className="hover:text-orange-500">À propos</Link>
             <Link href="/dev" className="hover:text-orange-500">DEV</Link>
@@ -97,7 +97,7 @@ export default function Home() {
           </nav>
 
           <div className="flex items-center gap-3">
-            <Link href="/login" className="hidden text-sm font-semibold sm:block">
+            <Link href="/auth/login" className="hidden text-sm font-semibold sm:block">
               Connexion
             </Link>
             <Link href="/auth/register"

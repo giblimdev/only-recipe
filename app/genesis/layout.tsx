@@ -8,21 +8,18 @@ generic :        false
 
 role :           Layout dédié au module Genesis (/genesis/*). Ajoute
                  une couche de navigation secondaire AU-DESSUS du shell
-                 applicatif global (AppSidebar + AppHeader, montés par
-                 app/(app)/layout.tsx). Affiche un header Genesis (titre
-                 + description) et une barre d'onglets horizontale
-                 scrollable listant les outils Genesis (Hub, Create
-                 Files, Read Files, History, Header Checker, TypeScript
-                 Checker, Git Manager). Les onglets "planned" sont
-                 désactivés (badge "Bientôt"). Le composant ne monte NI
-                 <html> NI <body> NI AppSidebar NI AppHeader : le shell
-                 global est déjà rendu par le layout (app) parent.
-                 Composant client justifié par usePathname (onglet
-                 actif). Server Component impossible ici car
-                 usePathname est un hook client.
+                 applicatif global. Charge les polices Plus Jakarta Sans
+                 (corps) et Bricolage Grotesque (titres) pour un rendu
+                 cohérent avec MiamMiamListo. Affiche un header Genesis
+                 (badge + titre + description) et une barre d'onglets
+                 horizontale scrollable listant les outils Genesis (Hub,
+                 Create Files, Read Files, History, Header Checker,
+                 TypeScript Checker, Git Manager). Les onglets "planned"
+                 sont désactivés (badge "Bientôt"). Composant client
+                 justifié par usePathname (onglet actif).
 
 flow :           GenesisLayout({ children }) → <div> max-w-7xl →
-                 <header> (Badge Genesis + h1 + p) → <GenesisNav />
+                 <header> (Badge + h1 font-display + p) → <GenesisNav />
                  (barre d'onglets, usePathname pour l'état actif) →
                  <main>{children}</main>.
 
@@ -37,7 +34,7 @@ relatedFiles :   ["@/app/(app)/layout.tsx",
                   "@/app/genesis/lib/tools.ts",
                   "@/data/nav.ts",
                   "@/components/ui/badge.tsx"]
-imports :        ["react", "next/link", "next/navigation",
+imports :        ["react", "next/link", "next/navigation", "next/font/google",
                   "@/app/genesis/lib/tools", "@/components/ui/badge",
                   "@/lib/utils"]
 exports :        ["default GenesisLayout"]
@@ -59,6 +56,7 @@ scriptChecked :  ✘false
 import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { Plus_Jakarta_Sans, Bricolage_Grotesque } from "next/font/google";
 import {
   GENESIS_TOOLS,
   type GenesisTool,
@@ -66,6 +64,19 @@ import {
 } from "@/app/genesis/lib/tools";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
+
+const sans = Plus_Jakarta_Sans({
+  variable: "--font-sans",
+  subsets: ["latin"],
+  display: "swap",
+});
+
+const display = Bricolage_Grotesque({
+  variable: "--font-display",
+  subsets: ["latin"],
+  display: "swap",
+  weight: ["500", "600", "700", "800"],
+});
 
 const CATEGORY_ORDER: GenesisToolCategory[] = [
   "Fichiers",
@@ -92,7 +103,21 @@ export default function GenesisLayout({
   const plannedTools = GENESIS_TOOLS.filter((t) => t.status === "planned");
 
   return (
-    <div className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-6 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
+    <div
+      className={`${sans.variable} ${display.variable} font-sans mx-auto flex w-full max-w-7xl flex-1 flex-col gap-6 px-4 py-6 text-foreground antialiased sm:px-6 sm:py-8 lg:px-8`}
+      style={
+        {
+          "--font-sans": "var(--font-sans)",
+          "--font-display": "var(--font-display)",
+        } as React.CSSProperties
+      }
+    >
+      <style>{`
+        .font-display {
+          font-family: var(--font-display), var(--font-sans), system-ui, sans-serif;
+        }
+      `}</style>
+
       {/* ── Header Genesis ───────────────────── */}
       <header className="flex flex-col gap-3">
         <Badge
@@ -107,7 +132,7 @@ export default function GenesisLayout({
         </Badge>
 
         <div className="flex flex-col gap-1">
-          <h1 className="text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
+          <h1 className="font-display text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
             Boîte à outils développeur
           </h1>
           <p className="max-w-2xl text-sm leading-6 text-muted-foreground">

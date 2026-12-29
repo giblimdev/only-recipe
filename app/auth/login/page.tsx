@@ -83,7 +83,7 @@ export default function LoginPage() {
     }
 
     toast.success("Connecté.");
-    router.push("/home");
+    router.push("/");
   }
 
   return (
@@ -94,7 +94,7 @@ export default function LoginPage() {
           Connexion
         </h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Accédez à votre espace Ultimate Base App.
+          Accédez à votre espace MiamMiamListo.
         </p>
       </div>
 
