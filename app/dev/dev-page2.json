@@ -1,0 +1,787 @@
+{
+  "document": {
+    "title": "Architecture Store multi-tenant — refonte v2",
+    "version": "2.0.0",
+    "language": "fr",
+    "stack": [
+      "Next.js App Router",
+      "TypeScript strict",
+      "Prisma",
+      "PostgreSQL",
+      "Better Auth",
+      "Zod",
+      "Server Actions"
+    ],
+    "scope": "Gestion d'une entreprise multi-enseignes et multi-sites, avec référentiel ingrédients, recettes, menus, options et stocks."
+  },
+  "principles": [
+    "Workspace = entreprise et tenant ; Brand = enseigne commerciale ; Site = établissement physique.",
+    "Ingredient est partagé par toutes les marques d'un même Workspace.",
+    "Recipe est une fiche technique de production rattachée à une Brand.",
+    "MenuItem est un article commercial vendu ; il n'est pas une recette.",
+    "MenuSection est la catégorie d'affichage du menu ; le schéma ne contient pas de modèle MenuCategory.",
+    "Créer et modifier avec Dialog/Sheet dans les listes et fiches ; ne pas multiplier les routes /new et /edit.",
+    "Une route dynamique par entité : [workspaceSlug], [brandSlug], [siteSlug], [ingredientSlug], [recipeSlug], [menuSlug].",
+    "Les onglets d'une fiche utilisent ?tab= ; les filtres et tris de listes utilisent les paramètres de recherche URL.",
+    "Server Components par défaut ; Client Components seulement pour les interactions. Aucun accès Prisma depuis le navigateur.",
+    "Chaque lecture et mutation vérifie côté serveur le Workspace, la Membership ACTIVE, le rôle et le périmètre de marque/site."
+  ],
+  "domain_model": {
+    "Workspace": "Tenant / entreprise ; possède Brands, Sites, Teams, Ingredients, Recipes, Menus, Memberships.",
+    "Brand": "Enseigne commerciale ; appartient à un Workspace ; possède Recipes et Menus ; est reliée aux Sites et Teams.",
+    "Site": "Établissement physique ; appartient à un Workspace ; porte horaires, zones, disponibilités et stocks.",
+    "Team": "Équipe de collaborateurs ; accès aux marques via JointTableBrandTeam.",
+    "Ingredient": "Référentiel matière première ou préparation stockée ; appartient au Workspace.",
+    "Recipe": "Fiche technique de production ; appartient au Workspace et à une Brand.",
+    "RecipeIngredientLink": "Ligne d'ingrédient consommé par une recette.",
+    "RecipeComponent": "Sous-recette consommée par une recette parente.",
+    "RecipeStep": "Étape opératoire numérotée d'une recette.",
+    "Menu": "Carte/catalogue commercial d'une Brand.",
+    "MenuSection": "Section/catégorie d'un Menu.",
+    "MenuItem": "Article vendu ; rattaché à une section ; recette facultative.",
+    "ModifierGroup": "Groupe d'options réutilisable du Workspace.",
+    "Modifier": "Option ou supplément ; peut consommer un Ingredient.",
+    "SiteMenuItem": "Disponibilité et prix spécifique d'un MenuItem pour un Site.",
+    "Stock": "Quantité et seuil d'un Ingredient sur un Site."
+  },
+  "url_convention": {
+    "root": "/store",
+    "workspace": "/store/[workspaceSlug]",
+    "brand": "/store/[workspaceSlug]/brands/[brandSlug]",
+    "site": "/store/[workspaceSlug]/sites/[siteSlug]",
+    "ingredient": "/store/[workspaceSlug]/ingredients/[ingredientSlug]",
+    "recipe": "/store/[workspaceSlug]/recipes/[recipeSlug]",
+    "menu": "/store/[workspaceSlug]/menus/[menuSlug]",
+    "tabs_example": "/store/[workspaceSlug]/recipes/pizza-margherita?tab=ingredients",
+    "filters_example": "/store/[workspaceSlug]/recipes?brand=forno-rosso&status=PUBLISHED&q=pizza&page=2",
+    "forms": "Dialog/Sheet déclenchés depuis la page de liste ou de détail. Pas de sous-route /new ou /edit sauf parcours multi-étapes justifié.",
+    "article_menu": "MenuItem est édité dans le MenuEditor via son id ; pas de route dynamique dédiée tant qu'une URL publique par article n'est pas nécessaire."
+  },
+  "routes": [
+    {
+      "path": "/store",
+      "file": "app/store/page.tsx",
+      "purpose": "Sélecteur de Workspace, rôle, statut, invitations reçues et création.",
+      "components": [
+        "WorkspaceSwitcherPage",
+        "WorkspaceCard",
+        "WorkspaceCreateDialog",
+        "PendingInvitationsPanel"
+      ],
+      "access": "Utilisateur authentifié"
+    },
+    {
+      "path": "/store/new",
+      "file": "app/store/new/page.tsx",
+      "purpose": "Créer Workspace + WorkspaceSettings + Membership OWNER dans une transaction.",
+      "components": [
+        "WorkspaceForm",
+        "SlugField"
+      ],
+      "access": "Utilisateur authentifié"
+    },
+    {
+      "path": "/store/[workspaceSlug]",
+      "file": "app/store/[workspaceSlug]/page.tsx",
+      "purpose": "Dashboard entreprise : indicateurs, raccourcis, alertes de configuration et activité.",
+      "components": [
+        "WorkspaceDashboard",
+        "WorkspaceSummary",
+        "QuickActions",
+        "SetupChecklist"
+      ],
+      "access": "Membership ACTIVE"
+    },
+    {
+      "path": "/store/[workspaceSlug]/brands",
+      "file": "app/store/[workspaceSlug]/brands/page.tsx",
+      "purpose": "Liste, recherche, filtres, création, modification et archivage des enseignes.",
+      "components": [
+        "BrandTable",
+        "BrandFilters",
+        "BrandDialog",
+        "BrandArchiveDialog"
+      ],
+      "access": "Lecture membres ; écriture OWNER/ADMIN"
+    },
+    {
+      "path": "/store/[workspaceSlug]/brands/[brandSlug]",
+      "file": "app/store/[workspaceSlug]/brands/[brandSlug]/page.tsx",
+      "purpose": "Fiche enseigne avec onglets Présentation, Sites, Recettes, Menus, Équipes et Images.",
+      "components": [
+        "BrandHeader",
+        "BrandOverviewTab",
+        "BrandSitesTab",
+        "BrandRecipesTab",
+        "BrandMenusTab",
+        "BrandTeamsTab"
+      ],
+      "access": "OWNER/ADMIN/GUEST ; MEMBER si marque attribuée à ses équipes"
+    },
+    {
+      "path": "/store/[workspaceSlug]/sites",
+      "file": "app/store/[workspaceSlug]/sites/page.tsx",
+      "purpose": "Liste des établissements, adresses, marques liées, statut et prise de commandes.",
+      "components": [
+        "SiteTable",
+        "SiteFilters",
+        "SiteDialog"
+      ],
+      "access": "Membres actifs ; MEMBER limité à ses marques"
+    },
+    {
+      "path": "/store/[workspaceSlug]/sites/[siteSlug]",
+      "file": "app/store/[workspaceSlug]/sites/[siteSlug]/page.tsx",
+      "purpose": "Fiche établissement avec onglets Général, Marques, Horaires, Livraison, Disponibilités et Stocks.",
+      "components": [
+        "SiteHeader",
+        "SiteOverviewTab",
+        "SiteBrandsTab",
+        "OpeningHoursEditor",
+        "DeliveryZonesTab",
+        "SiteAvailabilityTab",
+        "SiteStockTab"
+      ],
+      "access": "Membres actifs selon périmètre"
+    },
+    {
+      "path": "/store/[workspaceSlug]/teams",
+      "file": "app/store/[workspaceSlug]/teams/page.tsx",
+      "purpose": "Liste et création des équipes.",
+      "components": [
+        "TeamList",
+        "TeamDialog"
+      ],
+      "access": "Lecture membres ; écriture OWNER/ADMIN"
+    },
+    {
+      "path": "/store/[workspaceSlug]/teams/[teamSlug]",
+      "file": "app/store/[workspaceSlug]/teams/[teamSlug]/page.tsx",
+      "purpose": "Fiche équipe : membres, rôles LEAD/MEMBER et marques associées.",
+      "components": [
+        "TeamHeader",
+        "TeamMembersTab",
+        "TeamBrandsTab",
+        "TeamMemberDialog",
+        "TeamBrandPicker"
+      ],
+      "access": "Lecture membres ; mutation OWNER/ADMIN"
+    },
+    {
+      "path": "/store/[workspaceSlug]/ingredients",
+      "file": "app/store/[workspaceSlug]/ingredients/page.tsx",
+      "purpose": "Référentiel partagé : recherche, filtres, pagination, unité, coût, catégories, allergènes et état. Création et import CSV.",
+      "components": [
+        "IngredientTable",
+        "IngredientFilters",
+        "IngredientToolbar",
+        "IngredientDialog",
+        "IngredientImportWizard",
+        "AllergenBadges",
+        "UnitBadge",
+        "CostCell"
+      ],
+      "access": "Lecture tous membres ; écriture OWNER/ADMIN/MEMBER ; archivage/import OWNER/ADMIN"
+    },
+    {
+      "path": "/store/[workspaceSlug]/ingredients/[ingredientSlug]",
+      "file": "app/store/[workspaceSlug]/ingredients/[ingredientSlug]/page.tsx",
+      "purpose": "Fiche ingrédient avec onglets Général, Achat/coût, Conversions, Catégories, Allergènes, Recettes utilisatrices, Stock et Préparation produite.",
+      "components": [
+        "IngredientHeader",
+        "IngredientOverviewTab",
+        "IngredientPurchaseTab",
+        "IngredientConversionsTab",
+        "IngredientCategoriesTab",
+        "IngredientAllergensTab",
+        "IngredientRecipeUsageTab",
+        "IngredientStockTab",
+        "IngredientSourceRecipeTab"
+      ],
+      "access": "Lecture tous membres ; écriture OWNER/ADMIN/MEMBER ; archivage OWNER/ADMIN"
+    },
+    {
+      "path": "/store/[workspaceSlug]/ingredient-categories",
+      "file": "app/store/[workspaceSlug]/ingredient-categories/page.tsx",
+      "purpose": "Catégories globales en lecture seule et catégories locales avec CRUD et ordre.",
+      "components": [
+        "IngredientCategoryTable",
+        "IngredientCategoryDialog"
+      ],
+      "access": "Membres actifs"
+    },
+    {
+      "path": "/store/[workspaceSlug]/recipes",
+      "file": "app/store/[workspaceSlug]/recipes/page.tsx",
+      "purpose": "Bibliothèque de recettes : photo, titre, marque, catégorie, statut, difficulté, portions, rendement, durée, coût, coût périmé. Recherche, filtres URL, tri, pagination, duplication et archivage.",
+      "components": [
+        "RecipeTable",
+        "RecipeGrid",
+        "RecipeFilters",
+        "RecipeToolbar",
+        "RecipeDialog",
+        "RecipeStatusBadge",
+        "CostStaleBadge",
+        "RecipeDuplicateDialog",
+        "RecipeArchiveDialog"
+      ],
+      "access": "Lecture OWNER/ADMIN/GUEST ; MEMBER limité aux marques de ses équipes ; écriture OWNER/ADMIN/MEMBER autorisés"
+    },
+    {
+      "path": "/store/[workspaceSlug]/recipes/[recipeSlug]",
+      "file": "app/store/[workspaceSlug]/recipes/[recipeSlug]/page.tsx",
+      "purpose": "Fiche recette ; onglets via ?tab=overview|details|ingredients|components|steps|cost|production|gallery|publication.",
+      "components": [
+        "RecipeHeader",
+        "RecipeTabs",
+        "RecipeOverviewTab",
+        "RecipeDetailsForm",
+        "RecipeIngredientsEditor",
+        "RecipeComponentsEditor",
+        "RecipeStepsEditor",
+        "RecipeCostTab",
+        "RecipeProductionTab",
+        "RecipeGalleryTab",
+        "RecipePublicationTab",
+        "RecipePrintView"
+      ],
+      "access": "Lecture OWNER/ADMIN/GUEST ; MEMBER limité aux marques de ses équipes ; mutation OWNER/ADMIN/MEMBER autorisés"
+    },
+    {
+      "path": "/store/[workspaceSlug]/menus",
+      "file": "app/store/[workspaceSlug]/menus/page.tsx",
+      "purpose": "Liste des cartes par marque, période de validité, statut et nombre d'articles ; création, duplication et archivage.",
+      "components": [
+        "MenuTable",
+        "MenuFilters",
+        "MenuDialog",
+        "MenuDuplicateDialog",
+        "MenuArchiveDialog"
+      ],
+      "access": "Lecture OWNER/ADMIN/GUEST ; MEMBER limité aux marques de ses équipes ; écriture OWNER/ADMIN/MEMBER autorisés"
+    },
+    {
+      "path": "/store/[workspaceSlug]/menus/[menuSlug]",
+      "file": "app/store/[workspaceSlug]/menus/[menuSlug]/page.tsx",
+      "purpose": "Éditeur de carte avec onglets Éditeur, Paramètres, Aperçu client et Affectation aux sites. Sections et articles réordonnables.",
+      "components": [
+        "MenuHeader",
+        "MenuTabs",
+        "MenuEditor",
+        "MenuSectionEditor",
+        "MenuSectionDialog",
+        "MenuItemCard",
+        "MenuItemDialog",
+        "MenuItemRecipePicker",
+        "MenuItemPricingFields",
+        "MenuItemMarginPreview",
+        "MenuItemModifierEditor",
+        "MenuCustomerPreview",
+        "MenuSiteAvailability"
+      ],
+      "access": "Lecture OWNER/ADMIN/GUEST ; MEMBER limité aux marques de ses équipes ; mutation OWNER/ADMIN/MEMBER autorisés"
+    },
+    {
+      "path": "/store/[workspaceSlug]/modifier-groups",
+      "file": "app/store/[workspaceSlug]/modifier-groups/page.tsx",
+      "purpose": "Référentiel des groupes d'options et de leurs options : minimum/maximum, supplément, ingrédient consommé et disponibilité.",
+      "components": [
+        "ModifierGroupTable",
+        "ModifierGroupDialog",
+        "ModifierDialog",
+        "ModifierIngredientPicker",
+        "ModifierRulesEditor"
+      ],
+      "access": "Membres actifs ; mutation selon périmètre"
+    },
+    {
+      "path": "/store/[workspaceSlug]/stock",
+      "file": "app/store/[workspaceSlug]/stock/page.tsx",
+      "purpose": "Stocks consolidés par site et ingrédient : disponible, réservé, minimum et alertes.",
+      "components": [
+        "StockOverview",
+        "StockTable",
+        "StockSiteFilter",
+        "StockAdjustmentDialog",
+        "StockAlerts"
+      ],
+      "access": "Membres actifs"
+    },
+    {
+      "path": "/store/[workspaceSlug]/stock/movements",
+      "file": "app/store/[workspaceSlug]/stock/movements/page.tsx",
+      "purpose": "Historique filtrable des entrées, sorties, pertes, ajustements et productions.",
+      "components": [
+        "StockMovementTable",
+        "StockMovementFilters",
+        "StockMovementDialog"
+      ],
+      "access": "Membres actifs ; création selon permissions"
+    },
+    {
+      "path": "/store/[workspaceSlug]/members",
+      "file": "app/store/[workspaceSlug]/members/page.tsx",
+      "purpose": "Membres, rôles, équipes, invitations, révocation et retrait.",
+      "components": [
+        "MembershipTable",
+        "InviteMemberDialog",
+        "MembershipRoleDialog",
+        "InvitationTable",
+        "RemoveMemberDialog"
+      ],
+      "access": "Lecture membres ; administration OWNER/ADMIN"
+    },
+    {
+      "path": "/store/[workspaceSlug]/settings",
+      "file": "app/store/[workspaceSlug]/settings/page.tsx",
+      "purpose": "Paramètres généraux, identité légale, apparence, langue, fuseau et zone sensible.",
+      "components": [
+        "WorkspaceSettingsForm",
+        "WorkspaceAppearanceForm",
+        "WorkspaceLegalForm",
+        "WorkspaceDangerZone"
+      ],
+      "access": "Lecture membres ; édition OWNER/ADMIN ; transfert/archivage OWNER"
+    }
+  ],
+  "layouts": [
+    {
+      "file": "app/store/layout.tsx",
+      "purpose": "Vérifie la session Better Auth ; ne charge pas encore de Workspace."
+    },
+    {
+      "file": "app/store/[workspaceSlug]/layout.tsx",
+      "purpose": "Résout le Workspace par slug, vérifie Membership ACTIVE et deletedAt null, calcule rôle et marques autorisées, affiche sidebar/header."
+    },
+    {
+      "file": "app/store/[workspaceSlug]/loading.tsx",
+      "purpose": "Squelette global du dashboard."
+    },
+    {
+      "file": "app/store/[workspaceSlug]/not-found.tsx",
+      "purpose": "404 pour ressource inexistante ou hors tenant."
+    },
+    {
+      "file": "app/store/[workspaceSlug]/recipes/[recipeSlug]/loading.tsx",
+      "purpose": "Squelette de la fiche recette et de ses onglets."
+    }
+  ],
+  "shared_components": [
+    {
+      "name": "StoreSidebar",
+      "file": "components/store/layout/store-sidebar.tsx",
+      "purpose": "Navigation métier."
+    },
+    {
+      "name": "StoreHeader",
+      "file": "components/store/layout/store-header.tsx",
+      "purpose": "Workspace actif, recherche et menu utilisateur."
+    },
+    {
+      "name": "WorkspaceSwitcher",
+      "file": "components/store/layout/workspace-switcher.tsx",
+      "purpose": "Changer de tenant."
+    },
+    {
+      "name": "StoreBreadcrumbs",
+      "file": "components/store/layout/store-breadcrumbs.tsx",
+      "purpose": "Fil d'Ariane."
+    },
+    {
+      "name": "PermissionGate",
+      "file": "components/store/shared/permission-gate.tsx",
+      "purpose": "Masquer les actions interdites dans l'UI ; ne remplace jamais le contrôle serveur."
+    },
+    {
+      "name": "DataTable",
+      "file": "components/store/shared/data-table.tsx",
+      "purpose": "Table générique, tri et pagination."
+    },
+    {
+      "name": "EntityPageHeader",
+      "file": "components/store/shared/entity-page-header.tsx",
+      "purpose": "Titre, statut et actions d'une fiche."
+    },
+    {
+      "name": "EntityTabs",
+      "file": "components/store/shared/entity-tabs.tsx",
+      "purpose": "Onglets synchronisés avec ?tab=."
+    },
+    {
+      "name": "SearchInput",
+      "file": "components/store/shared/search-input.tsx",
+      "purpose": "Recherche synchronisée URL."
+    },
+    {
+      "name": "StatusBadge",
+      "file": "components/store/shared/status-badge.tsx",
+      "purpose": "Statuts Prisma."
+    },
+    {
+      "name": "ConfirmDialog",
+      "file": "components/store/shared/confirm-dialog.tsx",
+      "purpose": "Confirmation d'archivage."
+    },
+    {
+      "name": "ImageField",
+      "file": "components/store/shared/image-field.tsx",
+      "purpose": "Upload et aperçu d'image."
+    },
+    {
+      "name": "EmptyState",
+      "file": "components/store/shared/empty-state.tsx",
+      "purpose": "État vide et action utile."
+    },
+    {
+      "name": "MoneyField",
+      "file": "components/store/shared/money-field.tsx",
+      "purpose": "Saisie monétaire décimale."
+    },
+    {
+      "name": "UnitSelect",
+      "file": "components/store/shared/unit-select.tsx",
+      "purpose": "Enum Unit."
+    },
+    {
+      "name": "SortableList",
+      "file": "components/store/shared/sortable-list.tsx",
+      "purpose": "Réorganisation persistée par displayOrder."
+    }
+  ],
+  "domain_components": {
+    "ingredients": [
+      "IngredientTable",
+      "IngredientDialog",
+      "PurchasePricingFields",
+      "IngredientConversionEditor",
+      "IngredientCategoryPicker",
+      "IngredientAllergenPicker",
+      "IngredientRecipeUsage",
+      "IngredientImportWizard"
+    ],
+    "recipes": [
+      "RecipeList",
+      "RecipeDialog",
+      "RecipeHeader",
+      "RecipeTabs",
+      "RecipeIngredientsEditor",
+      "RecipeIngredientPicker",
+      "RecipeComponentsEditor",
+      "RecipeStepsEditor",
+      "RecipeYieldFields",
+      "RecipeCostBreakdown",
+      "RecipeAllergens",
+      "RecipeProductionLink",
+      "RecipePublicationChecklist",
+      "RecipePrintView"
+    ],
+    "menus": [
+      "MenuList",
+      "MenuDialog",
+      "MenuEditor",
+      "MenuSectionEditor",
+      "MenuItemDialog",
+      "MenuItemRecipePicker",
+      "MenuItemMarginPreview",
+      "MenuItemModifierEditor",
+      "MenuCustomerPreview",
+      "MenuSiteAvailability",
+      "ModifierGroupDialog",
+      "ModifierDialog"
+    ],
+    "workspace": [
+      "WorkspaceDialog",
+      "BrandDialog",
+      "SiteDialog",
+      "TeamDialog",
+      "MembershipTable",
+      "InviteMemberDialog"
+    ]
+  },
+  "server_architecture": {
+    "rule": "Les pages Server Components appellent des services de lecture ; les Server Actions valident l'entrée, authentifient, autorisent, appellent les services et revalident les routes.",
+    "directories": [
+      "lib/server/store/auth/",
+      "lib/server/store/workspaces/",
+      "lib/server/store/brands/",
+      "lib/server/store/sites/",
+      "lib/server/store/teams/",
+      "lib/server/store/ingredients/",
+      "lib/server/store/recipes/",
+      "lib/server/store/menus/",
+      "lib/server/store/stock/",
+      "lib/validations/store/",
+      "app/store/actions/"
+    ],
+    "core_actions": [
+      "createWorkspace",
+      "updateWorkspace",
+      "archiveWorkspace",
+      "createBrand",
+      "updateBrand",
+      "archiveBrand",
+      "createSite",
+      "updateSite",
+      "linkBrandSite",
+      "updateOpeningHours",
+      "createIngredient",
+      "updateIngredient",
+      "archiveIngredient",
+      "updateIngredientPrice",
+      "createIngredientConversion",
+      "updateIngredientConversion",
+      "deleteIngredientConversion",
+      "updateIngredientCategories",
+      "updateIngredientAllergens",
+      "importIngredients",
+      "createRecipe",
+      "updateRecipe",
+      "duplicateRecipe",
+      "archiveRecipe",
+      "publishRecipe",
+      "upsertRecipeIngredient",
+      "removeRecipeIngredient",
+      "reorderRecipeIngredients",
+      "upsertRecipeComponent",
+      "removeRecipeComponent",
+      "upsertRecipeStep",
+      "removeRecipeStep",
+      "reorderRecipeSteps",
+      "recalculateRecipeCost",
+      "linkRecipeOutput",
+      "unlinkRecipeOutput",
+      "createMenu",
+      "updateMenu",
+      "duplicateMenu",
+      "archiveMenu",
+      "upsertMenuSection",
+      "deleteMenuSection",
+      "reorderMenuSections",
+      "upsertMenuItem",
+      "archiveMenuItem",
+      "reorderMenuItems",
+      "createModifierGroup",
+      "updateModifierGroup",
+      "upsertModifier",
+      "deleteModifier",
+      "attachModifierGroup",
+      "detachModifierGroup",
+      "upsertSiteMenuItem",
+      "createStockMovement",
+      "createProduction"
+    ]
+  },
+  "permissions": {
+    "OWNER": "Tous les droits sur le Workspace ; transfert de propriété et archivage.",
+    "ADMIN": "Administration du Workspace sauf transfert de propriété et opérations réservées OWNER.",
+    "MEMBER": "Accès métier aux marques associées à ses équipes actives ; pas d'administration globale du tenant.",
+    "GUEST": "Lecture seule selon le périmètre autorisé.",
+    "mandatory_checks": [
+      "Ne jamais faire confiance à workspaceId, brandId, siteId ou role fournis par le navigateur.",
+      "Résoudre le Workspace depuis workspaceSlug puis vérifier JointTableMembership.status = ACTIVE.",
+      "Pour MEMBER, recalculer les marques accessibles via JointTableMemberTeam -> Team -> JointTableBrandTeam.",
+      "Chaque requête Prisma doit être filtrée par workspaceId et, si nécessaire, brandId/siteId autorisés.",
+      "Chaque Server Action répète les contrôles d'accès ; PermissionGate n'est qu'une aide d'interface.",
+      "Retourner notFound() pour une ressource hors tenant."
+    ]
+  },
+  "business_rules": {
+    "ingredient_unit_price": "unitPrice = purchasePrice / quantité achetée convertie en defaultUnit.",
+    "conversion": "IngredientUnit.factor : 1 unité convertie = factor × Ingredient.defaultUnit. Exemple : 1 PIECE = 55 G.",
+    "recipe_line_cost": "Coût ligne = quantité convertie en defaultUnit / (1 - wastePercent / 100) × Ingredient.unitPrice.",
+    "recipe_component_cost": "Coût sous-recette = coût enfant × quantité consommée convertie / rendement enfant.",
+    "recipe_allergens": "Union récursive des allergènes des ingrédients directs et des sous-recettes ; ajouter les options au niveau de l'article vendu.",
+    "recipe_scaling": "Le changement de portions recalcule les quantités à l'affichage sans enregistrer ces valeurs.",
+    "recipe_publication": "Interdire la publication si ligne orpheline, unité non convertible, aucune ligne/composant ou rendement manquant lorsque la recette est une sous-recette/préparation stockée.",
+    "menu_item_cost": "Coût par article = coût recette × recipeMultiplier. Si recipeId est null, le coût de revient n'est pas calculable à partir de la recette.",
+    "site_override": "Sans SiteMenuItem, valeurs globales ; avec SiteMenuItem, appliquer disponibilité et priceOverride."
+  },
+  "schema_review": {
+    "already_supported": [
+      "Workspace/WorkspaceSettings/Membership",
+      "Brand/Site/Team",
+      "Ingredient/IngredientUnit/IngredientCategory/Allergen",
+      "Recipe/RecipeIngredientLink/RecipeComponent/RecipeStep",
+      "Menu/MenuSection/MenuItem/ModifierGroup/Modifier/SiteMenuItem"
+    ],
+    "required_fixes": [
+      {
+        "model": "Menu",
+        "issue": "Champ `Slug` avec majuscule et @unique global.",
+        "change": "Renommer en `slug` et préférer @@unique([brandId, slug]) pour un slug unique dans une enseigne."
+      },
+      {
+        "model": "Recipe",
+        "issue": "`recipeSlug` a @unique global et @@unique([brandId, recipeSlug]) simultanément.",
+        "change": "Retirer @unique global et conserver la contrainte composite par marque."
+      },
+      {
+        "model": "Ingredient",
+        "issue": "`slug` est nullable et non unique.",
+        "change": "Si la fiche utilise [ingredientSlug], rendre slug obligatoire et ajouter @@unique([workspaceId, slug])."
+      },
+      {
+        "model": "RecipeIngredientLink",
+        "issue": "Le cahier des charges parle d'une note mais le modèle contient `description`.",
+        "change": "Utiliser description comme commentaire de ligne ou ajouter un champ notes."
+      },
+      {
+        "model": "Recipe",
+        "issue": "workspaceId et brandId ne garantissent pas à eux seuls que la marque appartient au même Workspace.",
+        "change": "Valider brand.workspaceId = recipe.workspaceId dans chaque mutation ; envisager une contrainte composite."
+      },
+      {
+        "model": "Menu",
+        "issue": "Même risque de mismatch entre workspaceId et brandId.",
+        "change": "Valider brand.workspaceId = menu.workspaceId ; envisager une contrainte composite."
+      },
+      {
+        "model": "MenuItem",
+        "issue": "recipeId peut pointer vers une recette d'une autre marque ou non publiée.",
+        "change": "N'autoriser que Recipe PUBLISHED de la même Brand et du même Workspace."
+      },
+      {
+        "model": "MenuItemModifierGroup",
+        "issue": "Le schéma ne garantit pas que le ModifierGroup et le MenuItem partagent le même Workspace.",
+        "change": "Vérifier le tenant lors de l'association."
+      },
+      {
+        "model": "SiteMenuItem",
+        "issue": "Le schéma ne garantit pas que Site et MenuItem appartiennent au même Workspace.",
+        "change": "Vérifier la chaîne Site.workspaceId et Menu.workspaceId avant upsert."
+      },
+      {
+        "model": "MenuItem",
+        "issue": "Pas de slug pour l'article.",
+        "change": "Garder l'édition dans MenuEditor par id ; ajouter un slug uniquement si une URL publique par article est requise."
+      }
+    ],
+    "retail_beyond_restaurant": {
+      "note": "Le schéma fourni est spécialisé restauration/livraison ; il ne constitue pas encore un catalogue universel.",
+      "future_models": [
+        {
+          "model": "Storefront",
+          "purpose": "Vitrine ou canal de vente."
+        },
+        {
+          "model": "Product",
+          "purpose": "Produit commercial générique non issu d'une recette."
+        },
+        {
+          "model": "ProductVariant",
+          "purpose": "Taille, couleur, format, conditionnement, SKU."
+        },
+        {
+          "model": "ProductCategory",
+          "purpose": "Catégorie commerciale générique indépendante de MenuSection."
+        },
+        {
+          "model": "PriceList",
+          "purpose": "Tarif par canal, site, segment ou période."
+        },
+        {
+          "model": "InventoryItem",
+          "purpose": "Stock générique distinct des matières premières Ingredient."
+        }
+      ]
+    }
+  },
+  "implementation_sequence": [
+    {
+      "order": 1,
+      "module": "Fondations tenant",
+      "deliverables": [
+        "Better Auth session",
+        "workspace resolver",
+        "membership guard",
+        "permissions",
+        "StoreSidebar et StoreHeader"
+      ]
+    },
+    {
+      "order": 2,
+      "module": "Workspace / Brand / Site / Team",
+      "deliverables": [
+        "CRUD Workspace",
+        "CRUD Brand",
+        "CRUD Site",
+        "liaisons Brand-Site",
+        "équipes et accès aux marques"
+      ]
+    },
+    {
+      "order": 3,
+      "module": "Ingrédients",
+      "deliverables": [
+        "CRUD Ingredient",
+        "prix achat",
+        "unités/conversions",
+        "catégories",
+        "allergènes",
+        "import CSV"
+      ]
+    },
+    {
+      "order": 4,
+      "module": "Recettes",
+      "deliverables": [
+        "CRUD Recipe",
+        "lignes ingrédients",
+        "sous-recettes sans cycle",
+        "étapes",
+        "rendement",
+        "coûts",
+        "allergènes",
+        "publication",
+        "préparation stockée"
+      ]
+    },
+    {
+      "order": 5,
+      "module": "Menus",
+      "deliverables": [
+        "CRUD Menu",
+        "sections",
+        "articles",
+        "lien vers recette publiée",
+        "prix/TVA",
+        "groupes d'options",
+        "aperçu client"
+      ]
+    },
+    {
+      "order": 6,
+      "module": "Exploitation",
+      "deliverables": [
+        "disponibilité par site",
+        "prix override",
+        "stocks",
+        "mouvements",
+        "production"
+      ]
+    },
+    {
+      "order": 7,
+      "module": "Qualité",
+      "deliverables": [
+        "tests isolation tenant",
+        "tests rôles",
+        "tests coûts/conversions",
+        "tests cycles",
+        "tests publication",
+        "tests migrations"
+      ]
+    }
+  ],
+  "acceptance_criteria": [
+    "Aucun utilisateur ne lit ou modifie un Workspace dont il n'est pas membre actif.",
+    "Un MEMBER ne voit et ne modifie que les marques autorisées par ses équipes.",
+    "Les ingrédients sont partagés entre les marques d'un Workspace, jamais entre Workspaces.",
+    "Une recette ne consomme que des ingrédients du même Workspace.",
+    "Une sous-recette ne crée aucun cycle et possède un rendement exploitable.",
+    "Un coût non calculable est signalé comme incomplet, jamais transformé silencieusement en zéro.",
+    "Un MenuItem ne référence qu'une recette publiée de la même marque.",
+    "Un prix ou une disponibilité locale ne modifie pas les valeurs globales.",
+    "Les historiques de stock et de commande ne sont pas supprimés par un CRUD classique."
+  ]
+}

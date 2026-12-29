@@ -1,4 +1,3 @@
-
 import Link from "next/link";
 import {
   Search,
@@ -18,11 +17,14 @@ import {
   ChevronRight,
 } from "lucide-react";
 import Footer from "@/components/layout/footer/Footer";
-import Header from "@/components/layout/header/Header";
 
 const categories = [
   { name: "Pizza", icon: Pizza, image: "photo-1513104890138-7c749659a591" },
-  { name: "Burgers", icon: Sandwich, image: "photo-1568901346375-23c9450c58cd" },
+  {
+    name: "Burgers",
+    icon: Sandwich,
+    image: "photo-1568901346375-23c9450c58cd",
+  },
   { name: "Sushi", icon: Fish, image: "photo-1579871494447-9811cf80d66c" },
   { name: "Poulet", icon: Utensils, image: "photo-1626082927389-6cd097cdc6ec" },
   { name: "Desserts", icon: Coffee, image: "photo-1563805042-7684c019e1cb" },
@@ -73,11 +75,9 @@ const photo = (id: string, width = 900) =>
 export default function Home() {
   return (
     <main className="min-h-screen bg-[#faf9f6] text-zinc-900">
-<Header/>
       {/* NAVIGATION */}
       <header className="sticky top-0 z-50 border-b border-zinc-200/70 bg-white/95 backdrop-blur">
         <div className="mx-auto flex h-20 max-w-7xl items-center justify-between px-5 lg:px-8">
-
           <Link href="/" className="flex items-center gap-2">
             <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-orange-500 text-white">
               <Utensils size={23} />
@@ -88,24 +88,46 @@ export default function Home() {
           </Link>
 
           <nav className="hidden items-center gap-8 text-sm font-medium md:flex">
-            <Link href="/" className="text-orange-500">Accueil</Link>
-            <Link href="/store" className="hover:text-orange-500">Store</Link>
-            <Link href="/categories" className="hover:text-orange-500">Catégories</Link>
-            <Link href="/about" className="hover:text-orange-500">À propos</Link>
-            <Link href="/dev" className="hover:text-orange-500">DEV</Link>
-            <Link href="/genesis" className="hover:text-orange-500">GENESIS</Link>
+            <Link href="/" className="text-orange-500">
+              Accueil
+            </Link>
+            <Link href="/store" className="hover:text-orange-500">
+              Store
+            </Link>
+            <Link href="/categories" className="hover:text-orange-500">
+              Catégories
+            </Link>
+            <Link href="/about" className="hover:text-orange-500">
+              À propos
+            </Link>
+            <Link href="/dev" className="hover:text-orange-500">
+              DEV
+            </Link>
+            <Link href="/genesis" className="hover:text-orange-500">
+              GENESIS
+            </Link>
+            <Link href="/help" className="hover:text-orange-500">
+              HELP
+            </Link>
           </nav>
 
           <div className="flex items-center gap-3">
-            <Link href="/auth/login" className="hidden text-sm font-semibold sm:block">
+            <Link
+              href="/auth/login"
+              className="hidden text-sm font-semibold sm:block"
+            >
               Connexion
             </Link>
-            <Link href="/auth/register"
-              className="hidden rounded-full bg-orange-500 px-5 py-3 text-sm font-bold text-white transition hover:bg-orange-600 sm:block">
+            <Link
+              href="/auth/register"
+              className="hidden rounded-full bg-orange-500 px-5 py-3 text-sm font-bold text-white transition hover:bg-orange-600 sm:block"
+            >
               Inscription
             </Link>
-            <Link href="/cart"
-              className="relative flex h-11 w-11 items-center justify-center rounded-full bg-zinc-100 hover:bg-orange-100">
+            <Link
+              href="/cart"
+              className="relative flex h-11 w-11 items-center justify-center rounded-full bg-zinc-100 hover:bg-orange-100"
+            >
               <ShoppingBag size={21} />
             </Link>
           </div>
@@ -136,8 +158,8 @@ export default function Home() {
           </h1>
 
           <p className="mt-5 max-w-lg text-base leading-7 text-zinc-200 sm:text-lg">
-            Découvrez les meilleurs restaurants près de chez vous
-            et faites-vous livrer vos plats préférés en quelques clics.
+            Découvrez les meilleurs restaurants près de chez vous et faites-vous
+            livrer vos plats préférés en quelques clics.
           </p>
 
           <div className="mt-9 flex max-w-xl flex-col gap-3 rounded-2xl bg-white p-3 shadow-2xl sm:flex-row">
@@ -182,7 +204,10 @@ export default function Home() {
               Que souhaitez-vous manger ?
             </h2>
           </div>
-          <Link href="/categories" className="hidden items-center gap-2 text-sm font-bold text-orange-500 sm:flex">
+          <Link
+            href="/categories"
+            className="hidden items-center gap-2 text-sm font-bold text-orange-500 sm:flex"
+          >
             Toutes les catégories <ArrowRight size={17} />
           </Link>
         </div>
@@ -198,7 +223,9 @@ export default function Home() {
               >
                 <div
                   className="absolute inset-0 bg-cover bg-center transition duration-500 group-hover:scale-110"
-                  style={{ backgroundImage: `url("${photo(category.image, 500)}")` }}
+                  style={{
+                    backgroundImage: `url("${photo(category.image, 500)}")`,
+                  }}
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/10 to-transparent" />
                 <div className="absolute bottom-4 left-4 text-white">
@@ -226,8 +253,10 @@ export default function Home() {
                 Les établissements préférés de nos clients.
               </p>
             </div>
-            <Link href="/restaurants"
-              className="hidden items-center gap-2 font-bold text-orange-500 sm:flex">
+            <Link
+              href="/restaurants"
+              className="hidden items-center gap-2 font-bold text-orange-500 sm:flex"
+            >
               Tout découvrir <ChevronRight size={20} />
             </Link>
           </div>
@@ -262,11 +291,16 @@ export default function Home() {
                   <div className="flex items-center justify-between gap-2">
                     <h3 className="text-lg font-bold">{restaurant.name}</h3>
                     <span className="flex items-center gap-1 text-sm font-bold">
-                      <Star size={15} className="fill-yellow-400 text-yellow-400" />
+                      <Star
+                        size={15}
+                        className="fill-yellow-400 text-yellow-400"
+                      />
                       {restaurant.rating}
                     </span>
                   </div>
-                  <p className="mt-1 text-sm text-zinc-500">{restaurant.cuisine}</p>
+                  <p className="mt-1 text-sm text-zinc-500">
+                    {restaurant.cuisine}
+                  </p>
                   <div className="mt-5 flex items-center justify-between border-t border-zinc-100 pt-4 text-xs font-medium text-zinc-500">
                     <span className="flex items-center gap-1">
                       <Clock size={14} /> {restaurant.time}
@@ -301,8 +335,10 @@ export default function Home() {
                 Découvrez de nouvelles saveurs et profitez de nos offres
                 disponibles auprès de nos restaurants partenaires.
               </p>
-              <Link href="/restaurants"
-                className="mt-7 inline-flex items-center gap-2 rounded-xl bg-white px-6 py-4 font-bold text-orange-600 transition hover:bg-orange-50">
+              <Link
+                href="/restaurants"
+                className="mt-7 inline-flex items-center gap-2 rounded-xl bg-white px-6 py-4 font-bold text-orange-600 transition hover:bg-orange-50"
+              >
                 Découvrir les restaurants <ArrowRight size={18} />
               </Link>
             </div>
@@ -361,7 +397,7 @@ export default function Home() {
       </section>
 
       {/* FOOTER */}
-<Footer />
+      <Footer />
     </main>
   );
 }

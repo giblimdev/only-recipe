@@ -13,10 +13,9 @@ role :           Menu utilisateur global du header. Deux états :
                  - connecté : avatar (image User.image si présente, sinon
                    initiales sur gradient stable par hash du nom), nom
                    tronqué, chevron. Menu déroulant : identité (div avatar
-                   + nom + email, PAS un DropdownMenuLabel car Base UI
-                   exige un Menu.Group parent pour GroupLabel), Mon profil
-                   (/user/profile), Paramètres (/user/settings), sous-menu
-                   Thème (Système / Clair / Sombre), Déconnexion.
+                   + nom + email), Mon profil (/user/profile), Paramètres
+                   (/user/settings), sous-menu Thème (Système / Clair /
+                   Sombre), Déconnexion.
                  La langue vit dans /user/settings, pas ici.
                  Composant client justifié par useSession, useTheme et
                  l'état du menu. Compatible React Compiler : AUCUN setState
@@ -24,7 +23,10 @@ role :           Menu utilisateur global du header. Deux états :
                  est lu via useSyncExternalStore (useIsClient), qui
                  retourne false côté serveur et true après hydratation,
                  sans cascading render et sans mismatch. La déconnexion
-                 appelle authClient.signOut puis redirige vers /.
+                 appelle authClient.signOut puis redirige vers /. Le
+                 thème provient de @teispace/next-themes (API drop-in
+                 compatible avec next-themes, useTheme() renvoie
+                 { theme, setTheme }).
 
 flow :           UserMenu() → useSession + useTheme + useIsClient →
                  si isPending ou !isClient → skeleton
@@ -41,10 +43,10 @@ ecosystem :      Navigation = [
 relatedFiles :   ["@/components/layout/AppHeader.tsx",
                   "@/lib/auth/auth-client.ts",
                   "@/modules/rbac/platform-role.ts"]
-imports :        ["react", "next/link", "next/navigation", "next-themes",
-                  "sonner", "lucide-react", "@/lib/auth/auth-client",
-                  "@/components/ui/button", "@/components/ui/avatar",
-                  "@/components/ui/dropdown-menu"]
+imports :        ["react", "next/link", "next/navigation",
+                  "@teispace/next-themes", "sonner", "lucide-react",
+                  "@/lib/auth/auth-client", "@/components/ui/button",
+                  "@/components/ui/avatar", "@/components/ui/dropdown-menu"]
 exports :        ["UserMenu"]
 useBy :          ["@/components/layout/AppHeader.tsx"]
 
@@ -62,7 +64,7 @@ scriptChecked :  ✔true
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useTheme } from "next-themes";
+import { useTheme } from "@teispace/next-themes";
 import { toast } from "sonner";
 import {
   Check,

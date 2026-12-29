@@ -1,21 +1,27 @@
 /*
 path :           components/theme-provider.tsx
-tag :            ["theme", "provider", "next-themes", "socle"]
+tag :            ["theme", "provider", "teispace-next-themes", "socle"]
 projectId:       <UltimateBaseApp>
 type:            component
 generic:         true
 
-role:            Wrapper client autour de NextThemesProvider (next-themes). Permet
-                 de choisir le thème (système, clair, sombre, personnalisés) et
-                 expose le contexte de thème à toute l'application. Composant
-                 transverse réutilisable au-delà du module thème (generic: true).
-                 "use client" justifié : next-themes utilise un contexte React
-                 et un script inline côté client pour éviter le flash de thème.
+role:            Wrapper client autour de NextThemesProvider
+                 (@teispace/next-themes). Permet de choisir le thème
+                 (système, clair, sombre, personnalisés) et expose le
+                 contexte de thème à toute l'application. Composant
+                 transverse réutilisable au-delà du module thème
+                 (generic: true). "use client" justifié : le provider
+                 utilise un contexte React et un script inline injecté
+                 via useServerInsertedHTML pour éviter le flash de
+                 thème. La migration depuis next-themes est directe :
+                 API drop-in compatible, seule la prop scriptProps
+                 spécifique à l'ancien paquet a été retirée.
 
-flow:            ThemeProvider({ children, ...props }) → <NextThemesProvider {...props}>
-                 → {children}. Les props (attribute, defaultTheme, enableSystem,
-                 disableTransitionOnChange) sont transmises telles quelles depuis
-                 app/layout.tsx.
+flow:            ThemeProvider({ children, ...props }) →
+                 <NextThemesProvider {...props}> → {children}. Les
+                 props (attribute, defaultTheme, enableSystem,
+                 disableTransitionOnChange) sont transmises telles
+                 quelles depuis app/layout.tsx.
 
 ecosystem:       Theme = [
                    "@/components/theme-provider.tsx",
@@ -28,7 +34,7 @@ ecosystem:       Theme = [
 relatedFiles:    ["@/app/layout.tsx",
                   "@/components/layout/theme-switcher.tsx",
                   "@/modules/theme/provider.tsx"]
-imports:         ["react", "next-themes"]
+imports:         ["react", "@teispace/next-themes"]
 exports:         ["ThemeProvider"]
 useBy:           ["@/app/layout.tsx"]
 
@@ -41,23 +47,11 @@ scriptChecked:   ✔true
 "use client";
 
 import * as React from "react";
-import { ThemeProvider as NextThemesProvider } from "next-themes";
+import { ThemeProvider as NextThemesProvider } from "@teispace/next-themes";
 
 export function ThemeProvider({
   children,
   ...props
 }: React.ComponentProps<typeof NextThemesProvider>) {
-  return (
-    <NextThemesProvider
-      {...props}
-      // React 19 / Next.js 16 : le <script> inline injecté par next-themes
-      // pour éviter le FOUC déclenche une erreur console ("Encountered a
-      // script tag while rendering React component"). On le marque comme
-      // divergence d'hydratation intentionnelle pour supprimer l'erreur
-      // sans perdre le comportement (thème appliqué avant le paint).
-      scriptProps={{ suppressHydrationWarning: true }}
-    >
-      {children}
-    </NextThemesProvider>
-  );
+  return <NextThemesProvider {...props}>{children}</NextThemesProvider>;
 }

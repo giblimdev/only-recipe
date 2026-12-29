@@ -1,36 +1,4 @@
 
-// ============================================================
-// SCHÉMA PRISMA — MARKETPLACE DE LIVRAISON DE REPAS
-// (type Uber Eats / Deliveroo / Rappi)
-// ============================================================
-//
-// LES 4 ACTEURS
-//   1. Plateforme   : User.platformRole (support, finance, super admin)
-//   2. Restaurateur : User + JointTableMembership -> Workspace
-//   3. Client       : Customer
-//   4. Livreur      : Courier
-//
-// HIÉRARCHIE
-//   Workspace (entreprise) -> Brand (enseigne) <-> Site (cuisine physique)
-//   Un Site peut héberger plusieurs Brand (dark kitchen).
-//   Une commande concerne UN site et UNE marque.
-//
-// IDENTITÉ
-//   User (Better Auth) sert uniquement à se connecter. Il peut être lié
-//   à un Customer et/ou un Courier. Les droits back-office viennent
-//   EXCLUSIVEMENT de JointTableMembership et de platformRole.
-//
-// CONVENTIONS
-//   - Montants : Decimal (jamais Float). Devise ISO 4217.
-//   - Dates : stockées en UTC, affichées dans Site.timezone.
-//   - Données historiques : on COPIE (nom, prix, adresse) au moment
-//     de la commande.
-//   - deletedAt : suppression logique, à filtrer dans les requêtes.
-//   - Commentaires : "//" ou "///" uniquement (Prisma refuse "/* */").
-//   - Contraintes non exprimables ici : voir constraints.sql.
-//
-// ============================================================
-
 generator client {
   provider = "prisma-client"
   output   = "../lib/generated/prisma"
