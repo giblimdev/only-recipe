@@ -30,9 +30,14 @@ yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
 
+<<<<<<< HEAD
 # local env files
 .env*.local
 .env
+=======
+# env files (can opt-in for committing if needed)
+.env*
+>>>>>>> a350644 (init)
 
 # vercel
 .vercel
@@ -41,8 +46,12 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
+<<<<<<< HEAD
 # cache
 .cache
 .eslintcache
 .turbo
 .swc
+=======
+/lib/generated/prisma
+>>>>>>> a350644 (init)

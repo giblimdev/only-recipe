@@ -1,0 +1,2088 @@
+
+// ============================================================
+// SCHÉMA PRISMA — MARKETPLACE DE LIVRAISON DE REPAS
+// (type Uber Eats / Deliveroo / Rappi)
+// ============================================================
+//
+// LES 4 ACTEURS
+//   1. Plateforme   : User.platformRole (support, finance, super admin)
+//   2. Restaurateur : User + JointTableMembership -> Workspace
+//   3. Client       : Customer
+//   4. Livreur      : Courier
+//
+// HIÉRARCHIE
+//   Workspace (entreprise) -> Brand (enseigne) <-> Site (cuisine physique)
+//   Un Site peut héberger plusieurs Brand (dark kitchen).
+//   Une commande concerne UN site et UNE marque.
+//
+// IDENTITÉ
+//   User (Better Auth) sert uniquement à se connecter. Il peut être lié
+//   à un Customer et/ou un Courier. Les droits back-office viennent
+//   EXCLUSIVEMENT de JointTableMembership et de platformRole.
+//
+// CONVENTIONS
+//   - Montants : Decimal (jamais Float). Devise ISO 4217.
+//   - Dates : stockées en UTC, affichées dans Site.timezone.
+//   - Données historiques : on COPIE (nom, prix, adresse) au moment
+//     de la commande.
+//   - deletedAt : suppression logique, à filtrer dans les requêtes.
+//   - Commentaires : "//" ou "///" uniquement (Prisma refuse "/* */").
+//   - Contraintes non exprimables ici : voir constraints.sql.
+//
+// ============================================================
+
+generator client {
+  provider = "prisma-client"
+  output   = "../lib/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ============================================================
+// ENUMS
+// ============================================================
+
+enum WorkspaceStatus {
+  PENDING_REVIEW
+  ACTIVE
+  SUSPENDED
+  ARCHIVED
+}
+
+enum BrandStatus {
+  ACTIVE
+  INACTIVE
+  ARCHIVED
+}
+
+enum SiteStatus {
+  ACTIVE
+  INACTIVE
+  CLOSED
+}
+
+enum TeamRole {
+  LEAD
+  MEMBER
+}
+
+enum TeamStatus {
+  ACTIVE
+  INACTIVE
+  ARCHIVED
+}
+
+enum MembershipRole {
+  OWNER
+  ADMIN
+  MEMBER
+  GUEST
+}
+
+enum MembershipStatus {
+  ACTIVE
+  INVITED
+  SUSPENDED
+}
+
+enum RecipeStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+enum Difficulty {
+  EASY
+  MEDIUM
+  HARD
+}
+
+enum Unit {
+  G
+  KG
+  MG
+  ML
+  CL
+  L
+  PIECE
+  CUILLERE_A_CAFE
+  CUILLERE_A_SOUPE
+  PINCEE
+  PORTION
+  BOTTLE
+  PACK
+}
+
+enum StockMovementType {
+  IN
+  OUT
+  ADJUSTMENT
+  WASTE
+  PRODUCTION
+}
+
+enum ReservationStatus {
+  ACTIVE
+  CONSUMED
+  RELEASED
+}
+
+enum MenuStatus {
+  ACTIVE
+  INACTIVE
+  ARCHIVED
+}
+
+enum MenuItemStatus {
+  AVAILABLE
+  UNAVAILABLE
+  ARCHIVED
+}
+
+enum CartStatus {
+  ACTIVE
+  CONVERTED
+  ABANDONED
+  EXPIRED
+}
+
+/// Cycle de la commande (côté restaurant).
+/// Le trajet du livreur est suivi séparément par DeliveryStatus.
+enum OrderStatus {
+  PENDING
+  CONFIRMED
+  PREPARING
+  READY
+  PICKED_UP
+  DELIVERED
+  REJECTED
+  CANCELLED
+}
+
+enum OrderType {
+  PICKUP
+  DELIVERY
+  DINE_IN
+}
+
+enum ActorType {
+  CUSTOMER
+  RESTAURANT
+  COURIER
+  PLATFORM
+  SYSTEM
+}
+
+enum PaymentStatus {
+  PENDING
+  AUTHORIZED
+  PAID
+  FAILED
+  CANCELLED
+  PARTIALLY_REFUNDED
+  REFUNDED
+}
+
+enum PaymentMethod {
+  CARD
+  CASH
+  APPLE_PAY
+  GOOGLE_PAY
+  BANK_TRANSFER
+}
+
+enum RefundStatus {
+  PENDING
+  SUCCEEDED
+  FAILED
+}
+
+enum CourierStatus {
+  PENDING_REVIEW
+  ACTIVE
+  SUSPENDED
+  REJECTED
+}
+
+enum VehicleType {
+  BICYCLE
+  SCOOTER
+  CAR
+  ON_FOOT
+}
+
+enum DocumentType {
+  IDENTITY
+  DRIVING_LICENSE
+  INSURANCE
+  BUSINESS_REGISTRATION
+  WORK_PERMIT
+}
+
+enum DocumentStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  EXPIRED
+}
+
+enum DeliveryStatus {
+  SEARCHING
+  ASSIGNED
+  AT_PICKUP
+  PICKED_UP
+  AT_DROPOFF
+  DELIVERED
+  FAILED
+  CANCELLED
+}
+
+enum OfferStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  EXPIRED
+}
+
+enum PromotionType {
+  PERCENTAGE
+  FIXED_AMOUNT
+  FREE_DELIVERY
+}
+
+enum LedgerEntryType {
+  SALE
+  COMMISSION
+  DELIVERY_EARNING
+  TIP
+  REFUND
+  PROMOTION_SHARE
+  ADJUSTMENT
+}
+
+enum PayoutStatus {
+  PENDING
+  PROCESSING
+  PAID
+  FAILED
+}
+
+enum TicketStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+  CLOSED
+}
+
+enum TicketReason {
+  MISSING_ITEM
+  WRONG_ORDER
+  LATE_DELIVERY
+  QUALITY
+  PAYMENT
+  OTHER
+}
+
+enum NotificationChannel {
+  PUSH
+  EMAIL
+  SMS
+  IN_APP
+}
+
+// ============================================================
+// AUTHENTIFICATION — BETTER AUTH
+// ============================================================
+
+model User {
+  id            String  @id
+  email         String  @unique
+  name          String
+  emailVerified Boolean @default(false)
+  image         String?
+  /// PLATFORM_USER, SUPPORT, FINANCE, SUPER_ADMIN
+  platformRole  String  @default("PLATFORM_USER") @db.VarChar(32)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  sessions Session[]
+  accounts Account[]
+  profile  UserProfile?
+  customer Customer?
+  courier  Courier?
+
+  memberships     JointTableMembership[]
+  memberTeams     JointTableMemberTeam[]
+  sentInvitations Invitation[]           @relation("InvitationSender")
+  authoredRecipes Recipe[]               @relation("RecipeAuthor")
+  updatedRecipes  Recipe[]               @relation("RecipeUpdatedBy")
+  stockMovements  StockMovement[]        @relation("StockMovementAuthor")
+
+  deviceTokens   DeviceToken[]
+  notifications  Notification[]
+  ticketMessages TicketMessage[]
+  auditLogs      AuditLog[]
+
+  @@index([platformRole])
+  @@map("user")
+}
+
+/// Profil et préférences d'un User (1-1).
+model UserProfile {
+  id     String @id @default(cuid())
+  userId String @unique
+
+  firstName String?
+  lastName  String?
+  phone     String?
+  birthDate DateTime?
+  bio       String?   @db.Text
+  avatarUrl String?   @db.Text
+
+  locale   String  @default("fr")
+  timezone String  @default("Europe/Paris")
+  theme    String? @default("light")
+
+  emailNotifications Boolean @default(true)
+  smsNotifications   Boolean @default(false)
+  pushNotifications  Boolean @default(false)
+
+  address      String?
+  addressLine2 String?
+  city         String?
+  postalCode   String?
+  country      String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([phone])
+  @@map("user_profile")
+}
+
+model Session {
+  id        String   @id
+  userId    String
+  token     String   @unique
+  expiresAt DateTime
+  ipAddress String?
+  userAgent String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("session")
+}
+
+model Account {
+  id                    String    @id
+  userId                String
+  accountId             String
+  providerId            String
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([providerId, accountId])
+  @@map("account")
+}
+
+model Verification {
+  id         String   @id
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([identifier])
+  @@index([expiresAt])
+  @@map("verification")
+}
+
+// ============================================================
+// CLIENT
+// ============================================================
+
+/// Client final. userId null = commande en invité (guestToken).
+model Customer {
+  id     String  @id @default(cuid())
+  userId String? @unique
+  email  String? @unique
+  name   String?
+  phone  String?
+  /// Secret aléatoire stocké en cookie pour les invités.
+  guestToken String? @unique
+  /// Identifiant client chez le prestataire de paiement (ex. Stripe).
+  paymentProviderId String? @unique
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  user        User?                 @relation(fields: [userId], references: [id], onDelete: SetNull)
+  addresses   CustomerAddress[]
+  carts       Cart[]
+  orders      Order[]
+  favorites   FavoriteSite[]
+  reviews     Review[]
+  redemptions PromotionRedemption[]
+  tickets     SupportTicket[]
+
+  @@index([phone])
+  @@map("customer")
+}
+
+/// Plusieurs adresses par client (maison, travail...).
+/// latitude/longitude sont obligatoires : zone, distance, frais.
+model CustomerAddress {
+  id           String  @id @default(cuid())
+  customerId   String
+  label        String?
+  line1        String
+  line2        String?
+  city         String
+  postalCode   String
+  country      String  @default("FR")
+  latitude     Decimal @db.Decimal(10, 7)
+  longitude    Decimal @db.Decimal(10, 7)
+  /// Digicode, étage, consignes au livreur.
+  instructions String?
+  isDefault    Boolean @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([customerId])
+  @@map("customer_address")
+}
+
+model FavoriteSite {
+  customerId String
+  siteId     String
+  createdAt  DateTime @default(now())
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  site     Site     @relation(fields: [siteId], references: [id], onDelete: Cascade)
+
+  @@id([customerId, siteId])
+  @@index([siteId])
+  @@map("favorite_site")
+}
+
+// ============================================================
+// GALERIES
+// ============================================================
+
+/// Galerie réutilisable (relations N-N implicites).
+model Gallery {
+  id          String  @id @default(cuid())
+  workspaceId String?
+  name        String?
+  description String?
+
+  galleryItems GalleryItem[]
+  brands       Brand[]
+  sites        Site[]
+  teams        Team[]
+  recipes      Recipe[]
+  ingredients  Ingredient[]
+  menuItems    MenuItem[]
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  workspace Workspace? @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId])
+  @@map("gallery")
+}
+
+model GalleryItem {
+  id        String  @id @default(cuid())
+  galleryId String
+  url       String
+  altText   String?
+  order     Int     @default(0)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  gallery Gallery @relation(fields: [galleryId], references: [id], onDelete: Cascade)
+
+  @@index([galleryId, order])
+  @@map("gallery_item")
+}
+
+// ============================================================
+// WORKSPACE (TENANT)
+// ============================================================
+
+model Workspace {
+  id           String          @id @default(cuid())
+  name         String
+  slug         String          @unique
+  description  String?
+  status       WorkspaceStatus @default(PENDING_REVIEW)
+  displayOrder Int             @default(0)
+
+  /// Informations légales, requises avant activation.
+  legalName String?
+  taxId     String?
+  vatNumber String?
+
+  /// Commission de la plateforme en % (copiée sur chaque commande).
+  commissionRate Decimal @default(25) @db.Decimal(5, 2)
+  /// Compte de reversement chez le prestataire (ex. Stripe Connect).
+  payoutAccountId String? @unique
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  settings             WorkspaceSettings?
+  memberships          JointTableMembership[]
+  invitations          Invitation[]
+  teams                Team[]
+  brands               Brand[]
+  sites                Site[]
+  ingredients          Ingredient[]
+  ingredientCategories IngredientCategory[]
+  recipes              Recipe[]
+  menus                Menu[]
+  modifierGroups       ModifierGroup[]
+  galleries            Gallery[]
+  orders               Order[]
+  promotions           Promotion[]
+  ledgerEntries        LedgerEntry[]
+  payouts              Payout[]
+
+  @@index([status])
+  @@map("workspace")
+}
+
+model WorkspaceSettings {
+  id          String @id @default(cuid())
+  workspaceId String @unique
+
+  locale         String  @default("fr")
+  timezone       String  @default("Europe/Paris")
+  logoUrl        String?
+  primaryColor   String?
+  secondaryColor String?
+  dateFormat     String  @default("DD/MM/YYYY")
+  settings       Json?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@map("workspace_settings")
+}
+
+model JointTableMembership {
+  workspaceId String
+  userId      String
+
+  role   MembershipRole   @default(MEMBER)
+  status MembershipStatus @default(ACTIVE)
+
+  joinedAt  DateTime @default(now())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([workspaceId, userId])
+  @@index([userId, status])
+  @@index([workspaceId, role])
+  @@map("membership")
+}
+
+/// Une seule invitation en attente par email : voir constraints.sql.
+model Invitation {
+  id          String @id @default(cuid())
+  workspaceId String
+
+  email       String
+  role        MembershipRole @default(MEMBER)
+  token       String         @unique
+  expiresAt   DateTime
+  acceptedAt  DateTime?
+  revokedAt   DateTime?
+  invitedById String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  invitedBy User?     @relation("InvitationSender", fields: [invitedById], references: [id], onDelete: SetNull)
+
+  @@index([workspaceId, email])
+  @@index([expiresAt])
+  @@map("invitation")
+}
+
+model Team {
+  id           String     @id @default(cuid())
+  workspaceId  String
+  name         String
+  slug         String
+  description  String?
+  displayOrder Int        @default(0)
+  status       TeamStatus @default(ACTIVE)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  workspace Workspace              @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  members   JointTableMemberTeam[]
+  brands    JointTableBrandTeam[]
+  galleries Gallery[]
+
+  @@unique([workspaceId, slug])
+  @@index([workspaceId, status])
+  @@map("team")
+}
+
+model JointTableMemberTeam {
+  teamId String
+  userId String
+  role   TeamRole @default(MEMBER)
+
+  joinedAt  DateTime @default(now())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([teamId, userId])
+  @@index([userId])
+  @@map("member_team")
+}
+
+// ============================================================
+// MARQUES ET SITES
+// ============================================================
+
+/// Catégorie de découverte : Pizza, Sushi, Halal, Healthy...
+model CuisineTag {
+  id           String  @id @default(cuid())
+  name         String  @unique
+  slug         String  @unique
+  iconUrl      String?
+  displayOrder Int     @default(0)
+
+  brands BrandCuisineTag[]
+
+  @@map("cuisine_tag")
+}
+
+model BrandCuisineTag {
+  brandId      String
+  cuisineTagId String
+
+  brand      Brand      @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  cuisineTag CuisineTag @relation(fields: [cuisineTagId], references: [id], onDelete: Cascade)
+
+  @@id([brandId, cuisineTagId])
+  @@index([cuisineTagId])
+  @@map("brand_cuisine_tag")
+}
+
+model Brand {
+  id          String @id @default(cuid())
+  workspaceId String
+
+  name          String
+  slug          String
+  description   String?
+  logoUrl       String? @db.Text
+  coverImageUrl String? @db.Text
+  website       String?
+  phone         String?
+  email         String?
+
+  status       BrandStatus @default(ACTIVE)
+  displayOrder Int         @default(0)
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  workspace   Workspace             @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  teams       JointTableBrandTeam[]
+  sites       JointTableBrandSite[]
+  cuisineTags BrandCuisineTag[]
+  recipes     Recipe[]
+  menus       Menu[]
+  galleries   Gallery[]
+  carts       Cart[]
+  orders      Order[]
+
+  @@unique([workspaceId, slug])
+  @@index([workspaceId, status])
+  @@map("brand")
+}
+
+model JointTableBrandTeam {
+  brandId   String
+  teamId    String
+  createdAt DateTime @default(now())
+
+  brand Brand @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  team  Team  @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  @@id([brandId, teamId])
+  @@index([teamId])
+  @@map("brand_team")
+}
+
+/// Cuisine physique. Point de retrait des livreurs.
+model Site {
+  id          String @id @default(cuid())
+  workspaceId String
+
+  name        String
+  slug        String
+  description String?
+
+  address      String?
+  addressLine2 String?
+  city         String?
+  postalCode   String?
+  region       String?
+  country      String?
+  latitude     Decimal? @db.Decimal(10, 7)
+  longitude    Decimal? @db.Decimal(10, 7)
+  timezone     String   @default("Europe/Paris")
+  phone        String?
+  email        String?
+
+  status       SiteStatus @default(ACTIVE)
+  displayOrder Int        @default(0)
+
+  /// Interrupteur temps réel (tablette cuisine : "pause commandes").
+  acceptingOrders Boolean @default(true)
+  /// Temps de préparation annoncé au client.
+  avgPrepMinutes  Int     @default(20)
+
+  /// Note dénormalisée, recalculée à chaque avis.
+  ratingAverage Decimal @default(0) @db.Decimal(3, 2)
+  ratingCount   Int     @default(0)
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  brands         JointTableBrandSite[]
+  openingHours   SiteOpeningHour[]
+  closures       SiteClosure[]
+  deliveryZones  DeliveryZone[]
+  menuOverrides  SiteMenuItem[]
+  modifierStates SiteModifier[]
+  stocks         Stock[]
+  stockMovements StockMovement[]
+  galleries      Gallery[]
+  orders         Order[]
+  carts          Cart[]
+  favorites      FavoriteSite[]
+  reviews        Review[]
+
+  @@unique([workspaceId, slug])
+  @@index([workspaceId, status])
+  @@index([city, status])
+  @@index([latitude, longitude])
+  @@map("site")
+}
+
+model JointTableBrandSite {
+  brandId   String
+  siteId    String
+  isPrimary Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  brand Brand @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  site  Site  @relation(fields: [siteId], references: [id], onDelete: Cascade)
+
+  @@id([brandId, siteId])
+  @@index([siteId])
+  @@map("brand_site")
+}
+
+/// Une ligne par créneau (midi + soir = 2 lignes).
+/// weekday : 1 = lundi ... 7 = dimanche.
+/// Minutes depuis minuit ; closesAt > 1440 = ferme après minuit.
+model SiteOpeningHour {
+  id       String @id @default(cuid())
+  siteId   String
+  weekday  Int
+  opensAt  Int
+  closesAt Int
+
+  site Site @relation(fields: [siteId], references: [id], onDelete: Cascade)
+
+  @@index([siteId, weekday])
+  @@map("site_opening_hour")
+}
+
+/// Fermeture exceptionnelle (congés, panne, surcharge).
+model SiteClosure {
+  id       String   @id @default(cuid())
+  siteId   String
+  startsAt DateTime
+  endsAt   DateTime
+  reason   String?
+
+  site Site @relation(fields: [siteId], references: [id], onDelete: Cascade)
+
+  @@index([siteId, startsAt])
+  @@map("site_closure")
+}
+
+/// Zone de livraison circulaire et tarification.
+/// Pour des polygones, ajouter PostGIS plus tard.
+model DeliveryZone {
+  id           String  @id @default(cuid())
+  siteId       String
+  name         String
+  radiusMeters Int
+  baseFee      Decimal @db.Decimal(12, 2)
+  feePerKm     Decimal @default(0) @db.Decimal(12, 2)
+  minimumOrder Decimal @default(0) @db.Decimal(12, 2)
+  isActive     Boolean @default(true)
+
+  site Site @relation(fields: [siteId], references: [id], onDelete: Cascade)
+
+  @@index([siteId, isActive])
+  @@map("delivery_zone")
+}
+
+// ============================================================
+// INGRÉDIENTS
+// ============================================================
+
+/// Référentiel par workspace. Toutes les quantités de stock sont
+/// exprimées en defaultUnit.
+model Ingredient {
+  id          String @id @default(cuid())
+  workspaceId String
+
+  name        String
+  slug        String?
+  description String?
+  imageUrl    String?
+
+  defaultUnit Unit
+  /// Coût d'UNE defaultUnit.
+  unitPrice   Decimal @default(0) @db.Decimal(14, 6)
+
+  purchaseUnit     Unit?
+  purchaseQuantity Decimal? @db.Decimal(12, 3)
+  purchasePrice    Decimal? @db.Decimal(12, 2)
+
+  /// Renseigné pour une préparation maison (sauce, pâte) : la recette
+  /// qui la fabrique. Elle devient stockable comme un ingrédient.
+  sourceRecipeId String? @unique
+
+  isActive     Boolean @default(true)
+  displayOrder Int     @default(0)
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  workspace    Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  sourceRecipe Recipe?   @relation("RecipeOutput", fields: [sourceRecipeId], references: [id], onDelete: SetNull)
+
+  conversions       IngredientUnit[]
+  allergens         IngredientAllergen[]
+  categories        IngredientCategoryLink[]
+  recipeIngredients RecipeIngredientLink[]
+  modifiers         Modifier[]
+  stocks            Stock[]
+  stockMovements    StockMovement[]
+  reservations      StockReservation[]
+  galleries         Gallery[]
+
+  @@unique([workspaceId, name])
+  @@index([workspaceId, isActive])
+  @@index([workspaceId, displayOrder])
+  @@map("ingredient")
+}
+
+/// Conversion propre à un ingrédient.
+/// 1 unit = factor × Ingredient.defaultUnit
+/// Ex. oeuf (defaultUnit G) : PIECE -> 55.
+model IngredientUnit {
+  ingredientId String
+  unit         Unit
+  factor       Decimal @db.Decimal(14, 6)
+
+  ingredient Ingredient @relation(fields: [ingredientId], references: [id], onDelete: Cascade)
+
+  @@id([ingredientId, unit])
+  @@map("ingredient_unit")
+}
+
+model Allergen {
+  id           String  @id @default(cuid())
+  name         String  @unique
+  description  String?
+  displayOrder Int     @default(0)
+
+  ingredients IngredientAllergen[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("allergen")
+}
+
+model IngredientAllergen {
+  ingredientId String
+  allergenId   String
+
+  ingredient Ingredient @relation(fields: [ingredientId], references: [id], onDelete: Cascade)
+  allergen   Allergen   @relation(fields: [allergenId], references: [id], onDelete: Cascade)
+
+  @@id([ingredientId, allergenId])
+  @@index([allergenId])
+  @@map("ingredient_allergen")
+}
+
+/// workspaceId null = catégorie globale de la plateforme.
+model IngredientCategory {
+  id          String  @id @default(cuid())
+  workspaceId String?
+
+  name         String
+  description  String?
+  displayOrder Int     @default(0)
+
+  ingredients IngredientCategoryLink[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  workspace Workspace? @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, name])
+  @@map("ingredient_category")
+}
+
+model IngredientCategoryLink {
+  ingredientId String
+  categoryId   String
+
+  ingredient Ingredient         @relation(fields: [ingredientId], references: [id], onDelete: Cascade)
+  category   IngredientCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@id([ingredientId, categoryId])
+  @@index([categoryId])
+  @@map("ingredient_category_link")
+}
+
+// ============================================================
+// RECETTES
+// ============================================================
+
+model Recipe {
+  id          String  @id @default(cuid())
+  workspaceId String
+  brandId     String
+  authorId    String?
+  updatedById String?
+
+  title       String
+  recipeSlug  String @unique
+  description String?
+  imageUrl    String?
+  category    String?
+  cuisine     String?
+  language    String?
+  tags        String[] @default([])
+
+  difficulty Difficulty   @default(MEDIUM)
+  status     RecipeStatus @default(DRAFT)
+
+  servings      Int?
+  /// Quantité produite : OBLIGATOIRE si la recette sert de
+  /// sous-recette ou de préparation stockée.
+  yieldQuantity Decimal? @db.Decimal(12, 3)
+  yieldUnit     Unit?
+
+  prepMinutes Int?
+  cookMinutes Int?
+
+  estimatedCost Decimal? @db.Decimal(12, 4)
+  /// true dès qu'un prix d'ingrédient change.
+  costStale     Boolean  @default(false)
+
+  displayOrder Int @default(0)
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  brand     Brand     @relation(fields: [brandId], references: [id], onDelete: Restrict)
+  author    User?     @relation("RecipeAuthor", fields: [authorId], references: [id], onDelete: SetNull)
+  updatedBy User?     @relation("RecipeUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+
+  output           Ingredient?            @relation("RecipeOutput")
+  ingredients      RecipeIngredientLink[]
+  steps            RecipeStep[]
+  menuItems        MenuItem[]
+  parentComponents RecipeComponent[]      @relation("ParentRecipe")
+  childComponents  RecipeComponent[]      @relation("ChildRecipe")
+  galleries        Gallery[]
+
+  @@unique([brandId, recipeSlug])
+  @@index([workspaceId, brandId, status])
+  @@index([brandId, displayOrder]) 
+  @@index([authorId])
+  @@index([updatedById])
+  @@map("recipe")
+}
+
+model RecipeIngredientLink {
+  id           String  @id @default(cuid())
+  recipeId     String
+  ingredientId String?
+
+  /// Copie du nom, conservée si l'ingrédient disparaît.
+  /// Interdire la publication si ingredientId est null.
+  name        String
+  description String?
+
+  quantity     Decimal @db.Decimal(12, 3)
+  unit         Unit
+  /// Perte à l'épluchage/cuisson. Brut = net / (1 - waste/100).
+  wastePercent Decimal @default(0) @db.Decimal(5, 2)
+  displayOrder Int     @default(0)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  ingredient Ingredient? @relation(fields: [ingredientId], references: [id], onDelete: SetNull)
+  recipe     Recipe      @relation(fields: [recipeId], references: [id], onDelete: Cascade)
+
+  @@index([recipeId, displayOrder])
+  @@index([ingredientId])
+  @@map("recipe_ingredient")
+}
+
+model RecipeStep {
+  id           String   @id @default(cuid())
+  recipeId     String
+  displayOrder Int      @default(0)
+  title        String?
+  instruction  String
+  durationMin  Int?
+  temperatureC Decimal? @db.Decimal(6, 2)
+  imageUrl     String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  recipe Recipe @relation(fields: [recipeId], references: [id], onDelete: Cascade)
+
+  @@index([recipeId, displayOrder])
+  @@map("recipe_step")
+}
+
+/// Sous-recette assemblée à la commande. Interdire les cycles en code.
+model RecipeComponent {
+  id             String  @id @default(cuid())
+  parentRecipeId String
+  childRecipeId  String
+  quantity       Decimal @db.Decimal(12, 3)
+  unit           Unit
+  displayOrder   Int     @default(0)
+  notes          String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  parentRecipe Recipe @relation("ParentRecipe", fields: [parentRecipeId], references: [id], onDelete: Cascade)
+  childRecipe  Recipe @relation("ChildRecipe", fields: [childRecipeId], references: [id], onDelete: Restrict)
+
+  @@unique([parentRecipeId, childRecipeId])
+  @@index([parentRecipeId, displayOrder])
+  @@index([childRecipeId])
+  @@map("recipe_component")
+}
+
+// ============================================================
+// CARTE (MENU)
+// ============================================================
+
+model Menu {
+  id          String @id @default(cuid())
+  workspaceId String
+  brandId     String
+  Slug        String @unique
+
+  name         String
+  description  String?
+  status       MenuStatus @default(ACTIVE)
+  validFrom    DateTime?
+  validUntil   DateTime?
+  displayOrder Int        @default(0)
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  workspace Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  brand     Brand         @relation(fields: [brandId], references: [id], onDelete: Restrict)
+  sections  MenuSection[]
+
+  @@index([workspaceId, brandId, status])
+  @@index([brandId, displayOrder])
+  @@map("menu")
+}
+
+model MenuSection {
+  id           String  @id @default(cuid())
+  menuId       String
+  name         String
+  description  String?
+  displayOrder Int     @default(0)
+  isActive     Boolean @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  menu  Menu       @relation(fields: [menuId], references: [id], onDelete: Cascade)
+  items MenuItem[]
+
+  @@unique([menuId, name])
+  @@index([menuId, displayOrder])
+  @@map("menu_section")
+}
+
+model MenuItem {
+  id        String  @id @default(cuid())
+  sectionId String
+  recipeId  String?
+
+  name        String
+  description String?
+  imageUrl    String?
+
+  sellingPrice   Decimal @db.Decimal(12, 2)
+  /// Taux de TVA en % (dépend du produit : plat, alcool...).
+  taxRate        Decimal @default(10) @db.Decimal(5, 2)
+  /// Fraction du rendement de la recette consommée par 1 article.
+  /// Recette de 10 portions, 1 vendue = 0.1
+  recipeMultiplier Decimal @default(1) @db.Decimal(10, 6)
+
+  displayOrder Int            @default(0)
+  status       MenuItemStatus @default(AVAILABLE)
+
+  isVegetarian Boolean @default(false)
+  isVegan      Boolean @default(false)
+  isSpicy      Boolean @default(false)
+  isGlutenFree Boolean @default(false)
+  isAlcoholic  Boolean @default(false)
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  section MenuSection @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  recipe  Recipe?     @relation(fields: [recipeId], references: [id], onDelete: SetNull)
+
+  modifierGroups MenuItemModifierGroup[]
+  siteOverrides  SiteMenuItem[]
+  galleries      Gallery[]
+  cartItems      CartItem[]
+  orderItems     OrderItem[]
+
+  @@index([sectionId, displayOrder])
+  @@index([recipeId])
+  @@map("menu_item")
+}
+
+/// Exception par restaurant : rupture ou prix différent.
+/// Pas de ligne = valeurs du MenuItem.
+model SiteMenuItem {
+  siteId           String
+  menuItemId       String
+  isAvailable      Boolean   @default(true)
+  priceOverride    Decimal?  @db.Decimal(12, 2)
+  /// "Indisponible jusqu'à demain".
+  unavailableUntil DateTime?
+  updatedAt        DateTime  @updatedAt
+
+  site     Site     @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  menuItem MenuItem @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
+
+  @@id([siteId, menuItemId])
+  @@index([menuItemId])
+  @@map("site_menu_item")
+}
+
+/// Groupe d'options : "Choisis ta sauce", "Suppléments", "Cuisson".
+/// minSelect >= 1 = obligatoire.
+model ModifierGroup {
+  id          String @id @default(cuid())
+  workspaceId String
+  name        String
+  minSelect   Int    @default(0)
+  maxSelect   Int    @default(1)
+
+  workspace Workspace               @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  modifiers Modifier[]
+  menuItems MenuItemModifierGroup[]
+
+  @@index([workspaceId])
+  @@map("modifier_group")
+}
+
+model Modifier {
+  id           String   @id @default(cuid())
+  groupId      String
+  name         String
+  priceDelta   Decimal  @default(0) @db.Decimal(12, 2)
+  /// Ingrédient consommé, quantité en defaultUnit (optionnel).
+  ingredientId String?
+  quantity     Decimal? @db.Decimal(12, 3)
+  isAvailable  Boolean  @default(true)
+  displayOrder Int      @default(0)
+
+  group      ModifierGroup      @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  ingredient Ingredient?        @relation(fields: [ingredientId], references: [id], onDelete: SetNull)
+  siteStates SiteModifier[]
+  cartItems  CartItemModifier[]
+  orderItems OrderItemModifier[]
+
+  @@index([groupId, displayOrder])
+  @@index([ingredientId])
+  @@map("modifier")
+}
+
+/// Rupture d'une option dans un restaurant donné.
+model SiteModifier {
+  siteId      String
+  modifierId  String
+  isAvailable Boolean @default(true)
+
+  site     Site     @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  modifier Modifier @relation(fields: [modifierId], references: [id], onDelete: Cascade)
+
+  @@id([siteId, modifierId])
+  @@index([modifierId])
+  @@map("site_modifier")
+}
+
+model MenuItemModifierGroup {
+  menuItemId   String
+  groupId      String
+  displayOrder Int    @default(0)
+
+  menuItem MenuItem      @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
+  group    ModifierGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@id([menuItemId, groupId])
+  @@index([groupId])
+  @@map("menu_item_modifier_group")
+}
+
+// ============================================================
+// PANIER
+// ============================================================
+
+model Cart {
+  id          String     @id @default(cuid())
+  workspaceId String
+  siteId      String
+  brandId     String
+  customerId  String?
+  status      CartStatus @default(ACTIVE)
+  /// Cache d'affichage : TOUJOURS recalculer côté serveur au checkout.
+  subtotal    Decimal    @default(0) @db.Decimal(12, 2)
+  expiresAt   DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  site     Site       @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  brand    Brand      @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  customer Customer?  @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  items    CartItem[]
+  order    Order?
+
+  @@index([siteId, status])
+  @@index([customerId, status])
+  @@index([expiresAt])
+  @@map("cart")
+}
+
+model CartItem {
+  id         String  @id @default(cuid())
+  cartId     String
+  menuItemId String
+  quantity   Int     @default(1)
+  /// Prix de base affiché à l'ajout (hors options).
+  unitPrice  Decimal @db.Decimal(12, 2)
+  /// Empreinte des options + note, pour fusionner les lignes identiques.
+  configHash String  @default("")
+  note       String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  cart      Cart               @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  menuItem  MenuItem           @relation(fields: [menuItemId], references: [id], onDelete: Restrict)
+  modifiers CartItemModifier[]
+
+  @@unique([cartId, menuItemId, configHash])
+  @@index([menuItemId])
+  @@map("cart_item")
+}
+
+model CartItemModifier {
+  cartItemId String
+  modifierId String
+  quantity   Int    @default(1)
+
+  cartItem CartItem @relation(fields: [cartItemId], references: [id], onDelete: Cascade)
+  modifier Modifier @relation(fields: [modifierId], references: [id], onDelete: Cascade)
+
+  @@id([cartItemId, modifierId])
+  @@index([modifierId])
+  @@map("cart_item_modifier")
+}
+
+// ============================================================
+// COMMANDES
+// ============================================================
+
+/// total = subtotal + deliveryFee + serviceFee + tip - discount
+/// Prix affichés TTC : taxAmount est la TVA INCLUSE, pas ajoutée.
+model Order {
+  id          String  @id @default(cuid())
+  workspaceId String
+  siteId      String
+  brandId     String
+  customerId  String?
+  cartId      String? @unique
+  reference   String  @unique
+  /// Envoyé par le client : évite la commande en double.
+  idempotencyKey String @unique
+
+  type   OrderType   @default(DELIVERY)
+  status OrderStatus @default(PENDING)
+
+  subtotal       Decimal @db.Decimal(12, 2)
+  taxAmount      Decimal @default(0) @db.Decimal(12, 2)
+  deliveryFee    Decimal @default(0) @db.Decimal(12, 2)
+  serviceFee     Decimal @default(0) @db.Decimal(12, 2)
+  tip            Decimal @default(0) @db.Decimal(12, 2)
+  discount       Decimal @default(0) @db.Decimal(12, 2)
+  total          Decimal @db.Decimal(12, 2)
+  currency       String  @default("EUR")
+  /// Taux figé au moment de la commande.
+  commissionRate Decimal @db.Decimal(5, 2)
+
+  /// Copies figées (contact + adresse).
+  contactName          String?
+  contactPhone         String?
+  deliveryAddress      String?
+  deliveryAddressLine2 String?
+  deliveryCity         String?
+  deliveryPostalCode   String?
+  deliveryCountry      String?
+  deliveryLatitude     Decimal? @db.Decimal(10, 7)
+  deliveryLongitude    Decimal? @db.Decimal(10, 7)
+  deliveryInstructions String?
+
+  scheduledAt      DateTime?
+  estimatedReadyAt DateTime?
+  acceptedAt       DateTime?
+  readyAt          DateTime?
+  deliveredAt      DateTime?
+  cancelledAt      DateTime?
+  cancelReason     String?
+  note             String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  site      Site      @relation(fields: [siteId], references: [id], onDelete: Restrict)
+  brand     Brand     @relation(fields: [brandId], references: [id], onDelete: Restrict)
+  customer  Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  cart      Cart?     @relation(fields: [cartId], references: [id], onDelete: SetNull)
+
+  items          OrderItem[]
+  statusHistory  OrderStatusHistory[]
+  payments       Payment[]
+  delivery       Delivery?
+  reservations   StockReservation[]
+  stockMovements StockMovement[]
+  redemption     PromotionRedemption?
+  review         Review?
+  ledgerEntries  LedgerEntry[]
+  tickets        SupportTicket[]
+
+  @@index([workspaceId, createdAt])
+  @@index([siteId, status, createdAt])
+  @@index([customerId, createdAt])
+  @@index([status, scheduledAt])
+  @@map("order")
+}
+
+model OrderItem {
+  id         String  @id @default(cuid())
+  orderId    String
+  menuItemId String?
+  name       String
+  /// Prix unitaire OPTIONS COMPRISES.
+  unitPrice  Decimal @db.Decimal(12, 2)
+  taxRate    Decimal @db.Decimal(5, 2)
+  quantity   Int     @default(1)
+  total      Decimal @db.Decimal(12, 2)
+  note       String?
+
+  createdAt DateTime @default(now())
+
+  order     Order               @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  menuItem  MenuItem?           @relation(fields: [menuItemId], references: [id], onDelete: SetNull)
+  modifiers OrderItemModifier[]
+
+  @@index([orderId])
+  @@index([menuItemId])
+  @@map("order_item")
+}
+
+model OrderItemModifier {
+  id          String  @id @default(cuid())
+  orderItemId String
+  modifierId  String?
+  name        String
+  priceDelta  Decimal @db.Decimal(12, 2)
+  quantity    Int     @default(1)
+
+  orderItem OrderItem @relation(fields: [orderItemId], references: [id], onDelete: Cascade)
+  modifier  Modifier? @relation(fields: [modifierId], references: [id], onDelete: SetNull)
+
+  @@index([orderItemId])
+  @@index([modifierId])
+  @@map("order_item_modifier")
+}
+
+/// Journal de chaque changement : suivi client et litiges.
+model OrderStatusHistory {
+  id        String      @id @default(cuid())
+  orderId   String
+  status    OrderStatus
+  actorType ActorType
+  actorId   String?
+  note      String?
+  createdAt DateTime    @default(now())
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId, createdAt])
+  @@map("order_status_history")
+}
+
+// ============================================================
+// PAIEMENTS
+// ============================================================
+
+/// Ne JAMAIS stocker de numéro de carte : uniquement les références
+/// du prestataire.
+model Payment {
+  id              String        @id @default(cuid())
+  orderId         String
+  method          PaymentMethod
+  status          PaymentStatus @default(PENDING)
+  amount          Decimal       @db.Decimal(12, 2)
+  currency        String        @default("EUR")
+  externalId      String?       @unique
+  providerPayload Json?
+  authorizedAt    DateTime?
+  capturedAt      DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  order   Order    @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  refunds Refund[]
+
+  @@index([orderId])
+  @@index([status])
+  @@map("payment")
+}
+
+/// Remboursement total ou partiel.
+model Refund {
+  id         String       @id @default(cuid())
+  paymentId  String
+  amount     Decimal      @db.Decimal(12, 2)
+  reason     String?
+  status     RefundStatus @default(PENDING)
+  externalId String?      @unique
+  createdAt  DateTime     @default(now())
+
+  payment Payment @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+
+  @@index([paymentId])
+  @@map("refund")
+}
+
+/// Webhooks reçus : la contrainte unique empêche le double traitement.
+model WebhookEvent {
+  id          String    @id @default(cuid())
+  provider    String
+  eventId     String
+  type        String
+  payload     Json
+  processedAt DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@unique([provider, eventId])
+  @@map("webhook_event")
+}
+
+// ============================================================
+// LIVREURS ET LIVRAISON
+// ============================================================
+
+model Courier {
+  id          String        @id @default(cuid())
+  userId      String        @unique
+  phone       String        @unique
+  status      CourierStatus @default(PENDING_REVIEW)
+  vehicleType VehicleType
+  isOnline    Boolean       @default(false)
+
+  /// Dernière position connue (mise à jour fréquente).
+  /// En gros volume : la mettre dans Redis (GEO) et non ici.
+  latitude   Decimal?  @db.Decimal(10, 7)
+  longitude  Decimal?  @db.Decimal(10, 7)
+  locationAt DateTime?
+
+  ratingAverage   Decimal @default(0) @db.Decimal(3, 2)
+  ratingCount     Int     @default(0)
+  payoutAccountId String? @unique
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user          User              @relation(fields: [userId], references: [id], onDelete: Restrict)
+  documents     CourierDocument[]
+  deliveries    Delivery[]
+  offers        DeliveryOffer[]
+  ledgerEntries LedgerEntry[]
+  payouts       Payout[]
+
+  @@index([status, isOnline])
+  @@map("courier")
+}
+
+/// Fichiers sensibles : stockage privé, URL signées et temporaires.
+model CourierDocument {
+  id         String         @id @default(cuid())
+  courierId  String
+  type       DocumentType
+  fileKey    String
+  status     DocumentStatus @default(PENDING)
+  expiresAt  DateTime?
+  reviewedAt DateTime?
+  createdAt  DateTime       @default(now())
+
+  courier Courier @relation(fields: [courierId], references: [id], onDelete: Cascade)
+
+  @@index([courierId, type])
+  @@index([status, expiresAt])
+  @@map("courier_document")
+}
+
+/// Une course par commande de type DELIVERY.
+model Delivery {
+  id        String         @id @default(cuid())
+  orderId   String         @unique
+  courierId String?
+  status    DeliveryStatus @default(SEARCHING)
+
+  distanceMeters Int?
+  courierFee     Decimal @db.Decimal(12, 2)
+  /// Code donné par le client à la remise. Stocker haché.
+  proofCodeHash  String?
+  proofPhotoKey  String?
+
+  assignedAt  DateTime?
+  pickedUpAt  DateTime?
+  deliveredAt DateTime?
+  estimatedAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  order     Order              @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  courier   Courier?           @relation(fields: [courierId], references: [id], onDelete: Restrict)
+  offers    DeliveryOffer[]
+  locations DeliveryLocation[]
+
+  @@index([courierId, status])
+  @@index([status, createdAt])
+  @@map("delivery")
+}
+
+/// Proposition de course envoyée à un livreur (dispatch).
+model DeliveryOffer {
+  id          String      @id @default(cuid())
+  deliveryId  String
+  courierId   String
+  status      OfferStatus @default(PENDING)
+  amount      Decimal     @db.Decimal(12, 2)
+  expiresAt   DateTime
+  respondedAt DateTime?
+  createdAt   DateTime    @default(now())
+
+  delivery Delivery @relation(fields: [deliveryId], references: [id], onDelete: Cascade)
+  courier  Courier  @relation(fields: [courierId], references: [id], onDelete: Cascade)
+
+  @@unique([deliveryId, courierId])
+  @@index([courierId, status])
+  @@index([status, expiresAt])
+  @@map("delivery_offer")
+}
+
+/// Trace GPS pendant la course. Purger régulièrement (RGPD).
+model DeliveryLocation {
+  id         String   @id @default(cuid())
+  deliveryId String
+  latitude   Decimal  @db.Decimal(10, 7)
+  longitude  Decimal  @db.Decimal(10, 7)
+  recordedAt DateTime @default(now())
+
+  delivery Delivery @relation(fields: [deliveryId], references: [id], onDelete: Cascade)
+
+  @@index([deliveryId, recordedAt])
+  @@map("delivery_location")
+}
+
+// ============================================================
+// STOCK
+// ============================================================
+
+/// Disponible à la vente = quantity - reservedQuantity.
+model Stock {
+  id               String   @id @default(cuid())
+  siteId           String
+  ingredientId     String
+  quantity         Decimal  @default(0) @db.Decimal(14, 3)
+  reservedQuantity Decimal  @default(0) @db.Decimal(14, 3)
+  minimumQuantity  Decimal? @db.Decimal(14, 3)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  site       Site       @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  ingredient Ingredient @relation(fields: [ingredientId], references: [id], onDelete: Restrict)
+
+  @@unique([siteId, ingredientId])
+  @@index([ingredientId])
+  @@map("stock")
+}
+
+/// Stock bloqué à la confirmation, consommé à la préparation,
+/// libéré si annulation.
+model StockReservation {
+  id           String            @id @default(cuid())
+  orderId      String
+  ingredientId String
+  quantity     Decimal           @db.Decimal(14, 3)
+  status       ReservationStatus @default(ACTIVE)
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
+
+  order      Order      @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  ingredient Ingredient @relation(fields: [ingredientId], references: [id], onDelete: Restrict)
+
+  @@unique([orderId, ingredientId])
+  @@index([ingredientId])
+  @@map("stock_reservation")
+}
+
+/// Historique immuable : on corrige par un nouveau mouvement.
+model StockMovement {
+  id             String            @id @default(cuid())
+  siteId         String
+  ingredientId   String
+  orderId        String?
+  createdById    String?
+  type           StockMovementType
+  /// Signée : + entrée, - sortie.
+  quantity       Decimal           @db.Decimal(14, 3)
+  unitCost       Decimal?          @db.Decimal(14, 6)
+  /// Ex. "order:<orderId>:<ingredientId>:OUT" : anti-doublon.
+  idempotencyKey String?           @unique
+  reference      String?
+  note           String?
+  createdAt      DateTime          @default(now())
+
+  site       Site       @relation(fields: [siteId], references: [id], onDelete: Restrict)
+  ingredient Ingredient @relation(fields: [ingredientId], references: [id], onDelete: Restrict)
+  order      Order?     @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  createdBy  User?      @relation("StockMovementAuthor", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([siteId, ingredientId, createdAt])
+  @@index([ingredientId, createdAt])
+  @@index([orderId])
+  @@index([createdById])
+  @@map("stock_movement")
+}
+
+// ============================================================
+// PROMOTIONS ET AVIS
+// ============================================================
+
+/// workspaceId null = promotion financée par la plateforme.
+model Promotion {
+  id            String        @id @default(cuid())
+  workspaceId   String?
+  code          String?       @unique
+  name          String
+  type          PromotionType
+  value         Decimal       @default(0) @db.Decimal(12, 2)
+  minimumOrder  Decimal       @default(0) @db.Decimal(12, 2)
+  maxDiscount   Decimal?      @db.Decimal(12, 2)
+  maxUses       Int?
+  maxUsesPerCustomer Int      @default(1)
+  usedCount     Int           @default(0)
+  startsAt      DateTime
+  endsAt        DateTime
+  isActive      Boolean       @default(true)
+
+  workspace   Workspace?            @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  redemptions PromotionRedemption[]
+
+  @@index([workspaceId, isActive])
+  @@index([startsAt, endsAt])
+  @@map("promotion")
+}
+
+model PromotionRedemption {
+  id          String   @id @default(cuid())
+  promotionId String
+  customerId  String
+  orderId     String   @unique
+  amount      Decimal  @db.Decimal(12, 2)
+  createdAt   DateTime @default(now())
+
+  promotion Promotion @relation(fields: [promotionId], references: [id], onDelete: Restrict)
+  customer  Customer  @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  order     Order     @relation(fields: [orderId], references: [id], onDelete: Restrict)
+
+  @@index([promotionId, customerId])
+  @@index([customerId])
+  @@map("promotion_redemption")
+}
+
+/// Un avis par commande livrée.
+model Review {
+  id            String   @id @default(cuid())
+  orderId       String   @unique
+  customerId    String
+  siteId        String
+  siteRating    Int
+  courierRating Int?
+  comment       String?
+  reply         String?
+  isHidden      Boolean  @default(false)
+  createdAt     DateTime @default(now())
+
+  order    Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  site     Site     @relation(fields: [siteId], references: [id], onDelete: Cascade)
+
+  @@index([siteId, createdAt])
+  @@index([customerId])
+  @@map("review")
+}
+
+// ============================================================
+// COMPTABILITÉ ET REVERSEMENTS
+// ============================================================
+
+/// Grand livre : une ligne par mouvement d'argent dû à un restaurant
+/// OU à un livreur. Montant signé. Jamais modifié.
+model LedgerEntry {
+  id             String          @id @default(cuid())
+  workspaceId    String?
+  courierId      String?
+  orderId        String?
+  payoutId       String?
+  type           LedgerEntryType
+  amount         Decimal         @db.Decimal(12, 2)
+  currency       String          @default("EUR")
+  idempotencyKey String          @unique
+  createdAt      DateTime        @default(now())
+
+  workspace Workspace? @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  courier   Courier?   @relation(fields: [courierId], references: [id], onDelete: Restrict)
+  order     Order?     @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  payout    Payout?    @relation(fields: [payoutId], references: [id], onDelete: Restrict)
+
+  @@index([workspaceId, createdAt])
+  @@index([courierId, createdAt])
+  @@index([orderId])
+  @@index([payoutId])
+  @@map("ledger_entry")
+}
+
+model Payout {
+  id          String       @id @default(cuid())
+  workspaceId String?
+  courierId   String?
+  amount      Decimal      @db.Decimal(12, 2)
+  currency    String       @default("EUR")
+  status      PayoutStatus @default(PENDING)
+  periodStart DateTime
+  periodEnd   DateTime
+  externalId  String?      @unique
+  paidAt      DateTime?
+  createdAt   DateTime     @default(now())
+
+  workspace Workspace?    @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  courier   Courier?      @relation(fields: [courierId], references: [id], onDelete: Restrict)
+  entries   LedgerEntry[]
+
+  @@index([workspaceId, periodEnd])
+  @@index([courierId, periodEnd])
+  @@map("payout")
+}
+
+// ============================================================
+// SUPPORT, NOTIFICATIONS, AUDIT
+// ============================================================
+
+model SupportTicket {
+  id         String       @id @default(cuid())
+  customerId String?
+  orderId    String?
+  reason     TicketReason
+  status     TicketStatus @default(OPEN)
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @updatedAt
+
+  customer Customer?       @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  order    Order?          @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  messages TicketMessage[]
+
+  @@index([status, createdAt])
+  @@index([customerId])
+  @@index([orderId])
+  @@map("support_ticket")
+}
+
+model TicketMessage {
+  id        String   @id @default(cuid())
+  ticketId  String
+  authorId  String?
+  body      String   @db.Text
+  createdAt DateTime @default(now())
+
+  ticket SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  author User?         @relation(fields: [authorId], references: [id], onDelete: SetNull)
+
+  @@index([ticketId, createdAt])
+  @@index([authorId])
+  @@map("ticket_message")
+}
+
+model DeviceToken {
+  id        String   @id @default(cuid())
+  userId    String
+  token     String   @unique
+  platform  String
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("device_token")
+}
+
+/// Pour un invité sans compte : envoyer par email/SMS depuis la file.
+model Notification {
+  id        String              @id @default(cuid())
+  userId    String
+  channel   NotificationChannel
+  title     String
+  body      String
+  data      Json?
+  dedupeKey String              @unique
+  sentAt    DateTime?
+  readAt    DateTime?
+  createdAt DateTime            @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("notification")
+}
+
+model AuditLog {
+  id          String   @id @default(cuid())
+  actorId     String?
+  workspaceId String?
+  action      String
+  entityType  String
+  entityId    String
+  before      Json?
+  after       Json?
+  createdAt   DateTime @default(now())
+
+  actor User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([entityType, entityId])
+  @@index([workspaceId, createdAt])
+  @@index([actorId])
+  @@map("audit_log")
+}
+
+// ============================================================
+// SCÉNARIOS MÉTIER
+// ============================================================
+//
+// S1. INSCRIPTION RESTAURATEUR
+//   User -> Workspace(PENDING_REVIEW) + Settings + Membership(OWNER)
+//   -> Brand -> Site -> JointTableBrandSite -> horaires -> zones.
+//   La plateforme vérifie les infos légales -> ACTIVE.
+//   Règle : marque, site et équipe appartiennent au même workspace.
+//
+// S2. ÉQUIPE ET INVITATIONS
+//   Invitation(token aléatoire, expire à 7 jours) -> acceptation ->
+//   Membership. Renvoi = révoquer l'ancienne (revokedAt) puis créer.
+//   Droits : OWNER/ADMIN = tout ; MEMBER = marques de ses équipes ;
+//   GUEST = lecture.
+//
+// S3. INGRÉDIENTS ET RECETTES
+//   Ingredient (+ IngredientUnit, allergènes) -> Recipe(DRAFT) ->
+//   lignes, étapes, sous-recettes -> PUBLISHED.
+//   Coût d'une ligne = convertir(quantité) / (1 - waste%) × unitPrice.
+//   Coût d'une sous-recette = coût enfant × quantité / yieldQuantity.
+//   Refuser la publication si une unité n'est pas convertible.
+//   Allergènes d'un plat = union récursive de tous ses ingrédients,
+//   options choisies comprises.
+//
+// S4. PRÉPARATION MAISON (mise en place)
+//   Sauce produite le matin : mouvements PRODUCTION négatifs sur les
+//   ingrédients, PRODUCTION positif sur Ingredient(sourceRecipeId),
+//   le tout dans une transaction.
+//
+// S5. CARTE
+//   Menu -> Section -> MenuItem -> ModifierGroup -> Modifier.
+//   Produit revendu (Coca) = Ingredient + recette d'une ligne.
+//   Rupture locale = SiteMenuItem / SiteModifier.
+//
+// S6. DÉCOUVERTE (accueil de l'app)
+//   Filtrer : Site ACTIVE, acceptingOrders, ouvert (heure locale),
+//   sans SiteClosure, adresse dans une DeliveryZone active.
+//   Préfiltre par rectangle lat/lng, puis distance exacte (Haversine).
+//   Trier par distance, note, temps estimé.
+//
+// S7. PANIER
+//   Un panier = un site + une marque. Changer de restaurant = nouveau
+//   panier. Vérifier disponibilité et minSelect/maxSelect.
+//
+// S8. CHECKOUT (une transaction)
+//   1. Relire TOUS les prix en base (jamais ceux du navigateur).
+//   2. Calculer frais, promotion, TVA, total.
+//   3. Créer Order(PENDING) + items + options + Payment(PENDING).
+//   4. Cart -> CONVERTED.
+//   Puis, HORS transaction, appeler le prestataire de paiement.
+//
+// S9. PAIEMENT
+//   Webhook -> WebhookEvent -> Payment AUTHORIZED (argent bloqué).
+//   Restaurant accepte -> capture -> PAID.
+//   Refus ou délai dépassé -> annuler l'autorisation (CANCELLED).
+//
+// S10. MACHINE À ÉTATS DE LA COMMANDE
+//   PENDING -> CONFIRMED | REJECTED | CANCELLED
+//   CONFIRMED -> PREPARING | CANCELLED
+//   PREPARING -> READY | CANCELLED (support)
+//   READY -> PICKED_UP (livraison) | DELIVERED (retrait, sur place)
+//         | CANCELLED (support)
+//   PICKED_UP -> DELIVERED | CANCELLED (support)
+//   Chaque transition : updateMany avec l'ancien statut dans le where,
+//   + OrderStatusHistory. Le remboursement vit dans Payment/Refund.
+//
+// S11. STOCK
+//   Développer la recette (récursif) × recipeMultiplier × quantité
+//   + options, puis regrouper par ingrédient.
+//   CONFIRMED : réservation (UPDATE conditionnel sur le disponible).
+//   PREPARING : mouvement OUT, quantity et reserved diminuent.
+//   Annulation avant préparation : RELEASED.
+//   Après préparation : la nourriture est perdue, PAS de remise en
+//   stock.
+//   Livraison fournisseur = IN ; casse = WASTE ; inventaire = ADJUSTMENT.
+//
+// S12. DISPATCH
+//   Delivery(SEARCHING) -> DeliveryOffer aux livreurs en ligne les plus
+//   proches (ACTIVE, documents valides).
+//   Acceptation atomique : updateMany où courierId = null.
+//   Un seul gagnant ; les autres offres expirent.
+//
+// S13. LIVRAISON
+//   ASSIGNED -> AT_PICKUP -> PICKED_UP -> AT_DROPOFF -> DELIVERED.
+//   Positions envoyées en temps réel (WebSocket / SSE).
+//   Remise validée par code.
+//
+// S14. ANNULATION ET REMBOURSEMENT
+//   Gratuite tant que PENDING. Ensuite selon la politique commerciale.
+//   Refund total ou partiel ; somme des refunds <= montant payé.
+//
+// S15. REVERSEMENTS
+//   À la livraison : LedgerEntry SALE (+), COMMISSION (-),
+//   DELIVERY_EARNING (+ livreur), TIP (+ livreur).
+//   Job hebdomadaire : regrouper les lignes sans payoutId -> Payout.
+//
+// S16. PROMOTIONS
+//   Vérifier dates, minimum, quotas. Incrémenter usedCount de façon
+//   conditionnelle dans la transaction du checkout.
+//
+// S17. AVIS ET SUPPORT
+//   Avis seulement si DELIVERED ; notes de 1 à 5.
+//   Ticket lié à la commande -> messages -> remboursement éventuel.
+//
+// S18. SÉCURITÉ ET RGPD
+//   Filtrer chaque requête par workspaceId. Un client ne voit que ses
+//   commandes ; un livreur que ses courses, et l'adresse seulement
+//   pendant la course. Suppression de compte : anonymiser Customer,
+//   garder les données comptables le temps légal.
+// ============================================================
