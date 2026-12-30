@@ -1,0 +1,190 @@
+/*
+path :           components/store/menus/MenuTabs.tsx
+tag :            ["store", "menu", "tabs", "navigation", "client-component"]
+projectId :      <MiamMiamListo>
+type :           component
+generic :        false
+
+role :           Navigation par onglets (via ?tab=) + montage du
+                 composant de l'onglet actif. 4 onglets : editor,
+                 settings, preview, sites.
+
+flow :           menu + activeTab → nav (Links ?tab=) → switch sur
+                 activeTab → rendu du composant correspondant.
+
+ecosystem :      Menu = [ ... identique à menus/page.tsx ... ]
+
+relatedFiles :   [
+                   "@/components/store/menus/MenuEditor.tsx",
+                   "@/components/store/menus/MenuCustomerPreview.tsx",
+                   "@/components/store/menus/MenuSiteAvailability.tsx",
+                   "@/components/store/menus/MenuDialog.tsx",
+                 ]
+
+imports :        [
+                   "next/link",
+                   "@/components/store/menus/MenuEditor",
+                   "@/components/store/menus/MenuCustomerPreview",
+                   "@/components/store/menus/MenuSiteAvailability",
+                 ]
+
+exports :        ["MenuTabs", "MenuTabsProps"]
+
+useBy :          ["@/app/store/[workspaceSlug]/menus/[menuSlug]/page.tsx"]
+
+userStories :    ["*en tant que professionnel je veux naviguer entre les sections d'un menu"]
+
+status :         wip
+pathChecked :    ✔true
+metaDataChecked : ✔true
+scriptChecked :  ✔true
+*/
+
+"use client";
+
+import Link from "next/link";
+
+import { MenuEditor } from "@/components/store/menus/MenuEditor";
+import { MenuCustomerPreview } from "@/components/store/menus/MenuCustomerPreview";
+import { MenuSiteAvailability } from "@/components/store/menus/MenuSiteAvailability";
+
+type MenuShape = React.ComponentProps<typeof MenuEditor>["menu"] & {
+  readonly slug?: string;
+  readonly MenuSlug?: string;
+  readonly description: string | null;
+};
+
+export type MenuTabsProps = {
+  readonly menu: MenuShape;
+  readonly workspaceSlug: string;
+  readonly activeTab: string;
+};
+
+type TabDef = { readonly id: string; readonly label: string };
+
+const TABS: readonly TabDef[] = [
+  { id: "editor", label: "Éditeur" },
+  { id: "settings", label: "Paramètres" },
+  { id: "preview", label: "Aperçu client" },
+  { id: "sites", label: "Sites" },
+];
+
+export function MenuTabs({
+  menu,
+  workspaceSlug,
+  activeTab,
+}: MenuTabsProps) {
+  const slug = menu.slug ?? menu.MenuSlug ?? menu.id;
+
+  return (
+    <>
+      <nav
+        aria-label="Onglets du menu"
+        className="flex flex-wrap gap-2 border-b border-border/60 pb-2"
+      >
+        {TABS.map((tab) => {
+          const active = tab.id === activeTab;
+          return (
+            <Link
+              key={tab.id}
+              href={`/store/${workspaceSlug}/menus/${slug}?tab=${tab.id}`}
+              aria-current={active ? "page" : undefined}
+              className={[
+                "inline-flex h-9 items-center rounded-lg px-3 text-sm font-medium transition",
+                active
+                  ? "bg-primary text-primary-foreground"
+                  : "text-muted-foreground hover:bg-accent hover:text-foreground",
+              ].join(" ")}
+            >
+              {tab.label}
+            </Link>
+          );
+        })}
+      </nav>
+
+      <section className="min-w-0">
+        <ActiveTab
+          tab={activeTab}
+          menu={menu}
+          workspaceSlug={workspaceSlug}
+        />
+      </section>
+    </>
+  );
+}
+
+function ActiveTab({
+  tab,
+  menu,
+  workspaceSlug: _workspaceSlug,
+}: {
+  readonly tab: string;
+  readonly menu: MenuShape;
+  readonly workspaceSlug: string;
+}) {
+  switch (tab) {
+    case "editor":
+      return (
+        <MenuEditor
+          menu={menu}
+          workspaceId={menu.workspaceId}
+          workspaceSlug={_workspaceSlug}
+          brandId={menu.brandId}
+        />
+      );
+
+    case "settings":
+      return <SettingsSummary menu={menu} />;
+
+    case "preview":
+      return <MenuCustomerPreview menu={menu} />;
+
+    case "sites":
+      return (
+        <MenuSiteAvailability
+          menu={menu}
+          workspaceSlug={_workspaceSlug}
+        />
+      );
+
+    default:
+      return null;
+  }
+}
+
+function SettingsSummary({ menu }: { readonly menu: MenuShape }) {
+  const slug = menu.slug ?? menu.MenuSlug ?? menu.id;
+
+  return (
+    <div className="space-y-4 rounded-2xl border border-border/60 bg-card p-5">
+      <div>
+        <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+          Nom
+        </p>
+        <p className="mt-1 text-base font-semibold text-foreground">
+          {menu.name}
+        </p>
+      </div>
+      <div>
+        <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+          Description
+        </p>
+        <p className="mt-1 text-sm text-muted-foreground">
+          {menu.description ?? "—"}
+        </p>
+      </div>
+      <div>
+        <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+          Slug
+        </p>
+        <p className="mt-1 font-mono text-sm text-foreground">{slug}</p>
+      </div>
+      <p className="text-xs text-muted-foreground">
+        Pour modifier ces valeurs, utilisez le bouton « Modifier » dans
+        l&apos;en-tête.
+      </p>
+    </div>
+  );
+}
+
+export default MenuTabs;

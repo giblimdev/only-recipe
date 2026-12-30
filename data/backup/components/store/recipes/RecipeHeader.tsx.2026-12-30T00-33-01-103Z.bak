@@ -1,0 +1,162 @@
+/*
+path :           components/store/recipes/RecipeHeader.tsx
+tag :            ["store", "recipe", "header", "client-component", "actions"]
+projectId :      <MiamMiamListo>
+type :           component
+generic :        false
+
+role :           Header de la fiche recette. Affiche titre, enseigne,
+                 description et actions contextuelles selon status.
+                 - DRAFT → Publier + Dupliquer + Archiver
+                 - PUBLISHED → Dépublier + Dupliquer + Archiver
+                 - ARCHIVED → pas d'actions (lecture seule)
+                 Utilise RecipeDuplicateDialog et RecipeArchiveDialog
+                 pour les confirmations. Client Component justifié par
+                 handlePublish / handleUnpublish (Server Actions +
+                 toasts).
+
+flow :           action selon status → toast → refresh ou navigation.
+
+ecosystem :      Recipe = [ ... identique à recipes/page.tsx ... ]
+
+relatedFiles :   [
+                   "@/app/store/[workspaceSlug]/recipes/[recipeSlug]/page.tsx",
+                   "@/app/store/actions/recipe-actions.ts",
+                 ]
+
+imports :        [
+                   "next/navigation",
+                   "sonner",
+                   "@/app/store/actions/recipe-actions",
+                   "@/components/store/recipes/RecipeStatusBadge",
+                   "@/components/store/recipes/RecipeDuplicateDialog",
+                   "@/components/store/recipes/RecipeArchiveDialog",
+                 ]
+
+exports :        ["RecipeHeader"]
+
+useBy :          ["@/app/store/[workspaceSlug]/recipes/[recipeSlug]/page.tsx"]
+
+userStories :    [
+                   "*en tant que professionnel je veux publier une recette",
+                   "*en tant que professionnel je veux archiver une recette",
+                 ]
+
+status :         wip
+pathChecked :    ✔true
+metaDataChecked : ✔true
+scriptChecked :  ✔true
+*/
+
+"use client";
+
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { toast } from "sonner";
+
+import {
+  publishRecipe,
+  unpublishRecipe,
+} from "@/app/store/actions/recipe-actions";
+import type { RecipeDetail } from "@/lib/server/store/recipes/queries";
+import { RecipeStatusBadge } from "@/components/store/recipes/RecipeStatusBadge";
+import { RecipeDuplicateDialog } from "@/components/store/recipes/RecipeDuplicateDialog";
+import { RecipeArchiveDialog } from "@/components/store/recipes/RecipeArchiveDialog";
+
+export type RecipeHeaderProps = {
+  readonly recipe: RecipeDetail;
+  readonly workspaceSlug: string;
+};
+
+export function RecipeHeader({ recipe, workspaceSlug }: RecipeHeaderProps) {
+  const router = useRouter();
+  const [pending, setPending] = useState(false);
+
+  async function handlePublish() {
+    setPending(true);
+    const result = await publishRecipe({ recipeId: recipe.id });
+    setPending(false);
+    if (result.ok) {
+      toast.success("Recette publiée");
+      router.refresh();
+    } else {
+      toast.error(result.error);
+    }
+  }
+
+  async function handleUnpublish() {
+    setPending(true);
+    const result = await unpublishRecipe({ recipeId: recipe.id });
+    setPending(false);
+    if (result.ok) {
+      toast.success("Recette dépubliée");
+      router.refresh();
+    } else {
+      toast.error(result.error);
+    }
+  }
+
+  return (
+    <header className="space-y-3">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="truncate text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
+              {recipe.title}
+            </h1>
+            <RecipeStatusBadge status={recipe.status} />
+          </div>
+          <p className="mt-1 text-sm text-muted-foreground">
+            {recipe.brand.name}
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {recipe.status === "DRAFT" ? (
+            <button
+              type="button"
+              onClick={handlePublish}
+              disabled={pending}
+              className="inline-flex h-9 items-center rounded-lg bg-primary px-3 text-sm font-medium text-primary-foreground shadow-sm transition hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:opacity-60"
+            >
+              {pending ? "Publication…" : "Publier"}
+            </button>
+          ) : null}
+
+          {recipe.status === "PUBLISHED" ? (
+            <button
+              type="button"
+              onClick={handleUnpublish}
+              disabled={pending}
+              className="inline-flex h-9 items-center rounded-lg border border-border bg-card px-3 text-sm font-medium transition hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:opacity-60"
+            >
+              {pending ? "Dépublication…" : "Dépublier"}
+            </button>
+          ) : null}
+
+          {recipe.status !== "ARCHIVED" ? (
+            <>
+              <RecipeDuplicateDialog
+                recipeId={recipe.id}
+                recipeTitle={recipe.title}
+                workspaceSlug={workspaceSlug}
+              />
+              <RecipeArchiveDialog
+                recipeId={recipe.id}
+                recipeTitle={recipe.title}
+              />
+            </>
+          ) : null}
+        </div>
+      </div>
+
+      {recipe.description ? (
+        <p className="max-w-3xl text-sm leading-relaxed text-muted-foreground">
+          {recipe.description}
+        </p>
+      ) : null}
+    </header>
+  );
+}
+
+export default RecipeHeader;
