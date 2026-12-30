@@ -7,14 +7,14 @@ generic :        false
 
 role :           G11 + G14 + G15 — listRecipes avec scope MEMBER, filtres
                  URL, tri, pagination limit=25. getRecipeBySlug(workspaceId,
-                 recipeSlug, session) (slug unique global, workspace sert
-                 à l'autorisation). getRecipeDetail(recipeId).
+                 recipeSlug, session) (slug scopé au workspace via
+                 @@unique([workspaceId, recipeSlug])). getRecipeDetail(recipeId).
 
 flow :           listRecipes → resolveMemberScope (brands autorisées)
                  → build where (brandId IN, status, q) → orderBy (sort)
                  → skip/take (page, 25) → return { items, total, ... }.
-                 getRecipeBySlug → findUnique(recipeSlug) → assert workspace
-                 + membership → return detail ou null.
+                 getRecipeBySlug → findUnique(workspaceId_recipeSlug) → assert
+                 workspace + membership → return detail ou null.
 
 ecosystem :      Recipe = [ ... même tableau que conversion.ts ... ]
 
@@ -66,11 +66,7 @@ import { getRecipeCostBreakdown } from "@/lib/server/store/recipes/cost";
 /* Types                                                               */
 /* ------------------------------------------------------------------ */
 
-export type RecipeSort =
-  | "title"
-  | "cost"
-  | "createdAt"
-  | "updatedAt";
+export type RecipeSort = "title" | "cost" | "createdAt" | "updatedAt";
 
 export type RecipeSortOrder = "asc" | "desc";
 
@@ -157,7 +153,11 @@ export type RecipeDetail = {
     temperatureC: number | null;
     imageUrl: string | null;
   }>;
-  galleries: Array<{ id: string; name: string | null; description: string | null }>;
+  galleries: Array<{
+    id: string;
+    name: string | null;
+    description: string | null;
+  }>;
   outputIngredientId: string | null;
 };
 
@@ -171,9 +171,7 @@ const PAGE_SIZE = 25;
 /* listRecipes                                                         */
 /* ------------------------------------------------------------------ */
 
-export async function listRecipes(
-  params: ListRecipesParams,
-): Promise<{
+export async function listRecipes(params: ListRecipesParams): Promise<{
   items: RecipeListItem[];
   total: number;
   page: number;
@@ -202,7 +200,13 @@ export async function listRecipes(
     });
     allowedBrandIds = brands.map((b) => b.id);
     if (allowedBrandIds.length === 0) {
-      return { items: [], total: 0, page: 1, pageSize: PAGE_SIZE, totalPages: 0 };
+      return {
+        items: [],
+        total: 0,
+        page: 1,
+        pageSize: PAGE_SIZE,
+        totalPages: 0,
+      };
     }
   }
 
@@ -216,11 +220,23 @@ export async function listRecipes(
       select: { id: true },
     });
     if (!brand) {
-      return { items: [], total: 0, page: 1, pageSize: PAGE_SIZE, totalPages: 0 };
+      return {
+        items: [],
+        total: 0,
+        page: 1,
+        pageSize: PAGE_SIZE,
+        totalPages: 0,
+      };
     }
     if (allowedBrandIds && !allowedBrandIds.includes(brand.id)) {
       // G11 : hors périmètre MEMBER → liste vide, pas notFound
-      return { items: [], total: 0, page: 1, pageSize: PAGE_SIZE, totalPages: 0 };
+      return {
+        items: [],
+        total: 0,
+        page: 1,
+        pageSize: PAGE_SIZE,
+        totalPages: 0,
+      };
     }
     brandFilterIds = [brand.id];
   } else if (allowedBrandIds) {
@@ -237,7 +253,12 @@ export async function listRecipes(
       ? {
           OR: [
             { title: { contains: filters.q, mode: "insensitive" as const } },
-            { description: { contains: filters.q, mode: "insensitive" as const } },
+            {
+              description: {
+                contains: filters.q,
+                mode: "insensitive" as const,
+              },
+            },
           ],
         }
       : {}),
@@ -303,9 +324,9 @@ export async function getRecipeBySlug(
   recipeSlug: string,
   session: AuthSession,
 ): Promise<RecipeDetail | null> {
-  // recipeSlug est @unique global — pas d'ambiguïté
+  // recipeSlug est @unique par workspace (clé composée workspaceId_recipeSlug)
   const recipe = await prisma.recipe.findUnique({
-    where: { recipeSlug },
+    where: { workspaceId_recipeSlug: { workspaceId, recipeSlug } },
     include: {
       brand: { select: { id: true, name: true, slug: true } },
       ingredients: {

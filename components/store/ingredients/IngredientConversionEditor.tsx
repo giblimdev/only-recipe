@@ -82,7 +82,11 @@ import {
   deleteIngredientConversion,
 } from "@/app/store/actions/ingredient-actions";
 import { Button } from "@/components/ui/button";
-import { inputClass, labelClass, selectClass } from "@/components/ui/field";
+import {
+  inputClass,
+  labelClass,
+  selectClass,
+} from "@/components/ui/form-field-styles";
 import { UnitBadge, unitLabel } from "@/components/store/ingredients/UnitBadge";
 
 const UNITS: readonly Unit[] = [

@@ -9,8 +9,10 @@ role :           Actions ingrédient : createIngredient, updateIngredient,
                  archiveIngredient, updateIngredientPrice,
                  createIngredientConversion, updateIngredientConversion,
                  deleteIngredientConversion, updateIngredientCategories,
-                 updateIngredientAllergens, importIngredients,
-                 linkRecipeOutput, unlinkRecipeOutput.
+                 updateIngredientAllergens, importIngredients (CSV),
+                 exportIngredientsJson, importIngredientsJson.
+                 createIngredient crée les liens de catégorie dans la
+                 même opération (création imbriquée Prisma, atomique).
 
 flow :           parse → session → garde workspace → service → revalidate.
 
@@ -44,12 +46,17 @@ exports :        [
                    "updateIngredientCategories",
                    "updateIngredientAllergens",
                    "importIngredients",
+                   "exportIngredientsJson",
+                   "importIngredientsJson",
                  ]
 
 useBy :          [
                    "@/components/store/ingredients/IngredientDialog.tsx",
                    "@/components/store/ingredients/IngredientConversionEditor.tsx",
                    "@/components/store/ingredients/IngredientImportWizard.tsx",
+                   "@/components/store/ingredients/IngredientImportExportJson.tsx",
+                   "@/components/store/ingredients/IngredientCreateForm.tsx",
+                   "@/components/store/ingredients/IngredientCategoryPicker.tsx",
                  ]
 
 userStories :    ["*en tant que professionnel je veux gérer mes ingrédients"]
@@ -72,6 +79,8 @@ import {
   ingredientCreateSchema,
   ingredientUpdateSchema,
   ingredientUnitUpsertSchema,
+  ingredientExportJsonSchema,
+  ingredientImportJsonSchema,
 } from "@/lib/validations/store/ingredient";
 
 import { generateIngredientSlug } from "@/lib/server/store/recipes/slug";
@@ -89,9 +98,11 @@ type ActionResult<T = void> =
   | { ok: true; data?: T }
   | { ok: false; error: string; code?: string };
 
-function handleError(
-  error: unknown,
-): { ok: false; error: string; code?: string } {
+function handleError(error: unknown): {
+  ok: false;
+  error: string;
+  code?: string;
+} {
   if (error instanceof z.ZodError) {
     return {
       ok: false,
@@ -126,7 +137,6 @@ export async function createIngredient(
     const slug =
       data.slug ?? (await generateIngredientSlug(data.name, data.workspaceId));
 
-    // Calcul unitPrice si purchase* fournis
     let unitPrice = data.unitPrice;
     if (data.purchaseQuantity && data.purchasePrice) {
       unitPrice = data.purchasePrice / data.purchaseQuantity;
@@ -146,6 +156,11 @@ export async function createIngredient(
         purchasePrice: data.purchasePrice,
         isActive: data.isActive,
         displayOrder: data.displayOrder ?? 0,
+        categories: data.categoryIds?.length
+          ? {
+              create: data.categoryIds.map((categoryId) => ({ categoryId })),
+            }
+          : undefined,
       },
       select: { id: true, slug: true },
     });
@@ -161,9 +176,7 @@ export async function createIngredient(
 /* updateIngredient                                                    */
 /* ------------------------------------------------------------------ */
 
-export async function updateIngredient(
-  input: unknown,
-): Promise<ActionResult> {
+export async function updateIngredient(input: unknown): Promise<ActionResult> {
   try {
     const data = ingredientUpdateSchema.parse(input);
     const session = await getSession();
@@ -224,13 +237,9 @@ export async function updateIngredient(
 /* archiveIngredient                                                   */
 /* ------------------------------------------------------------------ */
 
-export async function archiveIngredient(
-  input: unknown,
-): Promise<ActionResult> {
+export async function archiveIngredient(input: unknown): Promise<ActionResult> {
   try {
-    const data = z
-      .object({ ingredientId: z.string().cuid() })
-      .parse(input);
+    const data = z.object({ ingredientId: z.string().cuid() }).parse(input);
     const session = await getSession();
     if (!session?.user?.id) throw new UnauthorizedError("Non authentifié");
 
@@ -344,7 +353,7 @@ export async function createIngredientConversion(
 }
 
 /* ------------------------------------------------------------------ */
-/* updateIngredientConversion — alias pour cohérence                   */
+/* updateIngredientConversion — alias                                  */
 /* ------------------------------------------------------------------ */
 
 export async function updateIngredientConversion(
@@ -499,9 +508,7 @@ export async function updateIngredientAllergens(
 /* importIngredients (CSV)                                             */
 /* ------------------------------------------------------------------ */
 
-export async function importIngredients(
-  input: unknown,
-): Promise<
+export async function importIngredients(input: unknown): Promise<
   ActionResult<{
     created: number;
     failed: Array<{ row: number; error: string }>;
@@ -535,10 +542,7 @@ export async function importIngredients(
     for (let i = 0; i < data.rows.length; i++) {
       const row = data.rows[i];
       try {
-        const slug = await generateIngredientSlug(
-          row.name,
-          data.workspaceId,
-        );
+        const slug = await generateIngredientSlug(row.name, data.workspaceId);
         await prisma.ingredient.create({
           data: {
             workspaceId: data.workspaceId,
@@ -548,6 +552,135 @@ export async function importIngredients(
             defaultUnit: row.defaultUnit as "G",
             unitPrice: row.unitPrice ?? 0,
             isActive: true,
+          },
+        });
+        created += 1;
+      } catch (error) {
+        failed.push({
+          row: i + 1,
+          error: error instanceof Error ? error.message : "Erreur",
+        });
+      }
+    }
+
+    revalidatePath("/store/[workspaceSlug]/ingredients", "page");
+    return { ok: true, data: { created, failed } };
+  } catch (error) {
+    return handleError(error);
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* exportIngredientsJson                                               */
+/* ------------------------------------------------------------------ */
+
+export async function exportIngredientsJson(input: unknown): Promise<
+  ActionResult<{
+    json: string;
+    fileName: string;
+    count: number;
+  }>
+> {
+  try {
+    const data = ingredientExportJsonSchema.parse(input);
+    const session = await getSession();
+    if (!session?.user?.id) throw new UnauthorizedError("Non authentifié");
+
+    await assertMembershipActive(data.workspaceId, session.user.id);
+
+    const ingredients = await prisma.ingredient.findMany({
+      where: { workspaceId: data.workspaceId, deletedAt: null },
+      select: {
+        name: true,
+        slug: true,
+        description: true,
+        defaultUnit: true,
+        unitPrice: true,
+        purchaseUnit: true,
+        purchaseQuantity: true,
+        purchasePrice: true,
+        isActive: true,
+        conversions: { select: { unit: true, factor: true } },
+        allergens: { select: { allergen: { select: { name: true } } } },
+        categories: { select: { category: { select: { name: true } } } },
+      },
+      orderBy: { name: "asc" },
+    });
+
+    const payload = {
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      ingredients: ingredients.map((i) => ({
+        name: i.name,
+        slug: i.slug,
+        description: i.description,
+        defaultUnit: i.defaultUnit,
+        unitPrice: Number(i.unitPrice),
+        purchaseUnit: i.purchaseUnit,
+        purchaseQuantity: i.purchaseQuantity
+          ? Number(i.purchaseQuantity)
+          : null,
+        purchasePrice: i.purchasePrice ? Number(i.purchasePrice) : null,
+        isActive: i.isActive,
+        conversions: i.conversions.map((c) => ({
+          unit: c.unit,
+          factor: Number(c.factor),
+        })),
+        allergens: i.allergens.map((a) => a.allergen.name),
+        categories: i.categories.map((c) => c.category.name),
+      })),
+    };
+
+    const fileName = `ingredients-${new Date().toISOString().slice(0, 10)}.json`;
+    return {
+      ok: true,
+      data: {
+        json: JSON.stringify(payload, null, 2),
+        fileName,
+        count: ingredients.length,
+      },
+    };
+  } catch (error) {
+    return handleError(error);
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* importIngredientsJson                                               */
+/* ------------------------------------------------------------------ */
+
+export async function importIngredientsJson(input: unknown): Promise<
+  ActionResult<{
+    created: number;
+    failed: Array<{ row: number; error: string }>;
+  }>
+> {
+  try {
+    const data = ingredientImportJsonSchema.parse(input);
+    const session = await getSession();
+    if (!session?.user?.id) throw new UnauthorizedError("Non authentifié");
+
+    await assertMembershipActive(data.workspaceId, session.user.id);
+
+    let created = 0;
+    const failed: Array<{ row: number; error: string }> = [];
+
+    for (let i = 0; i < data.ingredients.length; i++) {
+      const row = data.ingredients[i];
+      try {
+        const slug = await generateIngredientSlug(row.name, data.workspaceId);
+        await prisma.ingredient.create({
+          data: {
+            workspaceId: data.workspaceId,
+            name: row.name,
+            slug,
+            description: row.description,
+            defaultUnit: row.defaultUnit,
+            unitPrice: row.unitPrice ?? 0,
+            purchaseUnit: row.purchaseUnit,
+            purchaseQuantity: row.purchaseQuantity ?? null,
+            purchasePrice: row.purchasePrice ?? null,
+            isActive: row.isActive ?? true,
           },
         });
         created += 1;

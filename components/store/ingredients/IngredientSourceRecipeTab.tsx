@@ -84,7 +84,7 @@ import {
   unlinkRecipeOutput,
 } from "@/app/store/actions/recipe-actions";
 import { Button } from "@/components/ui/button";
-import { labelClass, selectClass } from "@/components/ui/field";
+import { labelClass, selectClass } from "@/components/ui/form-field-styles";
 
 export type RecipeOption = {
   readonly id: string;

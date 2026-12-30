@@ -9,7 +9,7 @@ role :           Actions menu : createMenu, updateMenu, duplicateMenu,
                  archiveMenu, upsertMenuSection, deleteMenuSection,
                  reorderMenuSections, upsertMenuItem, archiveMenuItem,
                  reorderMenuItems, upsertSiteMenuItem.
-                 Champ Prisma `MenuSlug` (PascalCase, @unique global).
+                 Champ Prisma `menuSlug` (camelCase, @unique global).
 
 flow :           parse → session → garde workspace → service → revalidate.
 
@@ -88,9 +88,11 @@ type ActionResult<T = void> =
   | { ok: true; data?: T }
   | { ok: false; error: string; code?: string };
 
-function handleError(
-  error: unknown,
-): { ok: false; error: string; code?: string } {
+function handleError(error: unknown): {
+  ok: false;
+  error: string;
+  code?: string;
+} {
   if (error instanceof z.ZodError) {
     return {
       ok: false,
@@ -114,7 +116,7 @@ function handleError(
 
 export async function createMenu(
   input: unknown,
-): Promise<ActionResult<{ id: string; MenuSlug: string }>> {
+): Promise<ActionResult<{ id: string; menuSlug: string }>> {
   try {
     const data = menuCreateSchema.parse(input);
     const session = await getSession();
@@ -127,14 +129,14 @@ export async function createMenu(
         workspaceId: data.workspaceId,
         brandId: data.brandId,
         name: data.name,
-        MenuSlug: data.MenuSlug,
+        menuSlug: data.menuSlug,
         description: data.description,
         status: data.status,
         validFrom: data.validFrom ?? null,
         validUntil: data.validUntil ?? null,
         displayOrder: data.displayOrder ?? 0,
       },
-      select: { id: true, MenuSlug: true },
+      select: { id: true, menuSlug: true },
     });
 
     revalidatePath("/store/[workspaceSlug]/menus", "page");
@@ -148,9 +150,7 @@ export async function createMenu(
 /* updateMenu                                                          */
 /* ------------------------------------------------------------------ */
 
-export async function updateMenu(
-  input: unknown,
-): Promise<ActionResult> {
+export async function updateMenu(input: unknown): Promise<ActionResult> {
   try {
     const data = menuUpdateSchema.parse(input);
     const session = await getSession();
@@ -158,7 +158,7 @@ export async function updateMenu(
 
     const existing = await prisma.menu.findUnique({
       where: { id: data.menuId },
-      select: { workspaceId: true, MenuSlug: true },
+      select: { workspaceId: true, menuSlug: true },
     });
     if (!existing) {
       return { ok: false, error: "Menu introuvable", code: "NOT_FOUND" };
@@ -170,14 +170,12 @@ export async function updateMenu(
       where: { id: data.menuId },
       data: {
         ...(data.name !== undefined ? { name: data.name } : {}),
-        ...(data.MenuSlug !== undefined ? { MenuSlug: data.MenuSlug } : {}),
+        ...(data.menuSlug !== undefined ? { menuSlug: data.menuSlug } : {}),
         ...(data.description !== undefined
           ? { description: data.description }
           : {}),
         ...(data.status !== undefined ? { status: data.status } : {}),
-        ...(data.validFrom !== undefined
-          ? { validFrom: data.validFrom }
-          : {}),
+        ...(data.validFrom !== undefined ? { validFrom: data.validFrom } : {}),
         ...(data.validUntil !== undefined
           ? { validUntil: data.validUntil }
           : {}),
@@ -185,11 +183,11 @@ export async function updateMenu(
           ? { displayOrder: data.displayOrder }
           : {}),
       },
-      select: { id: true, MenuSlug: true },
+      select: { id: true, menuSlug: true },
     });
 
     revalidatePath("/store/[workspaceSlug]/menus", "page");
-    revalidatePath(`/store/[workspaceSlug]/menus/${updated.MenuSlug}`, "page");
+    revalidatePath(`/store/[workspaceSlug]/menus/${updated.menuSlug}`, "page");
     return { ok: true };
   } catch (error) {
     return handleError(error);
@@ -202,7 +200,7 @@ export async function updateMenu(
 
 export async function duplicateMenu(
   input: unknown,
-): Promise<ActionResult<{ id: string; MenuSlug: string }>> {
+): Promise<ActionResult<{ id: string; menuSlug: string }>> {
   try {
     const data = menuDuplicateSchema.parse(input);
     const session = await getSession();
@@ -224,7 +222,7 @@ export async function duplicateMenu(
 
     const newName = data.newName ?? `${original.name} (copie)`;
     const newMenuSlug =
-      data.newMenuSlug ?? `${original.MenuSlug}-${Date.now().toString(36)}`;
+      data.newMenuSlug ?? `${original.menuSlug}-${Date.now().toString(36)}`;
 
     const created = await prisma.$transaction(async (tx) => {
       const menu = await tx.menu.create({
@@ -232,7 +230,7 @@ export async function duplicateMenu(
           workspaceId: original.workspaceId,
           brandId: original.brandId,
           name: newName,
-          MenuSlug: newMenuSlug,
+          menuSlug: newMenuSlug,
           description: original.description,
           status: "INACTIVE",
           validFrom: original.validFrom,
@@ -279,7 +277,7 @@ export async function duplicateMenu(
     });
 
     revalidatePath("/store/[workspaceSlug]/menus", "page");
-    return { ok: true, data: { id: created.id, MenuSlug: created.MenuSlug } };
+    return { ok: true, data: { id: created.id, menuSlug: created.menuSlug } };
   } catch (error) {
     return handleError(error);
   }
@@ -289,9 +287,7 @@ export async function duplicateMenu(
 /* archiveMenu                                                         */
 /* ------------------------------------------------------------------ */
 
-export async function archiveMenu(
-  input: unknown,
-): Promise<ActionResult> {
+export async function archiveMenu(input: unknown): Promise<ActionResult> {
   try {
     const data = z.object({ menuId: z.string().cuid() }).parse(input);
     const session = await getSession();
@@ -333,7 +329,7 @@ export async function upsertMenuSection(
 
     const menu = await prisma.menu.findUnique({
       where: { id: data.menuId },
-      select: { workspaceId: true, MenuSlug: true },
+      select: { workspaceId: true, menuSlug: true },
     });
     if (!menu) {
       return { ok: false, error: "Menu introuvable", code: "NOT_FOUND" };
@@ -363,7 +359,7 @@ export async function upsertMenuSection(
           select: { id: true },
         });
 
-    revalidatePath(`/store/[workspaceSlug]/menus/${menu.MenuSlug}`, "page");
+    revalidatePath(`/store/[workspaceSlug]/menus/${menu.menuSlug}`, "page");
     return { ok: true, data: section };
   } catch (error) {
     return handleError(error);
@@ -374,35 +370,28 @@ export async function upsertMenuSection(
 /* deleteMenuSection                                                   */
 /* ------------------------------------------------------------------ */
 
-export async function deleteMenuSection(
-  input: unknown,
-): Promise<ActionResult> {
+export async function deleteMenuSection(input: unknown): Promise<ActionResult> {
   try {
-    const data = z
-      .object({ sectionId: z.string().cuid() })
-      .parse(input);
+    const data = z.object({ sectionId: z.string().cuid() }).parse(input);
     const session = await getSession();
     if (!session?.user?.id) throw new UnauthorizedError("Non authentifié");
 
     const section = await prisma.menuSection.findUnique({
       where: { id: data.sectionId },
       select: {
-        menu: { select: { workspaceId: true, MenuSlug: true } },
+        menu: { select: { workspaceId: true, menuSlug: true } },
       },
     });
     if (!section) {
       return { ok: false, error: "Section introuvable", code: "NOT_FOUND" };
     }
 
-    await assertMembershipActive(
-      section.menu.workspaceId,
-      session.user.id,
-    );
+    await assertMembershipActive(section.menu.workspaceId, session.user.id);
 
     await prisma.menuSection.delete({ where: { id: data.sectionId } });
 
     revalidatePath(
-      `/store/[workspaceSlug]/menus/${section.menu.MenuSlug}`,
+      `/store/[workspaceSlug]/menus/${section.menu.menuSlug}`,
       "page",
     );
     return { ok: true };
@@ -432,7 +421,7 @@ export async function reorderMenuSections(
 
     const menu = await prisma.menu.findUnique({
       where: { id: data.menuId },
-      select: { workspaceId: true, MenuSlug: true },
+      select: { workspaceId: true, menuSlug: true },
     });
     if (!menu) {
       return { ok: false, error: "Menu introuvable", code: "NOT_FOUND" };
@@ -449,7 +438,7 @@ export async function reorderMenuSections(
       ),
     );
 
-    revalidatePath(`/store/[workspaceSlug]/menus/${menu.MenuSlug}`, "page");
+    revalidatePath(`/store/[workspaceSlug]/menus/${menu.menuSlug}`, "page");
     return { ok: true };
   } catch (error) {
     return handleError(error);
@@ -471,17 +460,14 @@ export async function upsertMenuItem(
     const section = await prisma.menuSection.findUnique({
       where: { id: data.sectionId },
       select: {
-        menu: { select: { workspaceId: true, MenuSlug: true } },
+        menu: { select: { workspaceId: true, menuSlug: true } },
       },
     });
     if (!section) {
       return { ok: false, error: "Section introuvable", code: "NOT_FOUND" };
     }
 
-    await assertMembershipActive(
-      section.menu.workspaceId,
-      session.user.id,
-    );
+    await assertMembershipActive(section.menu.workspaceId, session.user.id);
 
     const item = data.id
       ? await prisma.menuItem.update({
@@ -526,7 +512,7 @@ export async function upsertMenuItem(
         });
 
     revalidatePath(
-      `/store/[workspaceSlug]/menus/${section.menu.MenuSlug}`,
+      `/store/[workspaceSlug]/menus/${section.menu.menuSlug}`,
       "page",
     );
     return { ok: true, data: item };
@@ -539,13 +525,9 @@ export async function upsertMenuItem(
 /* archiveMenuItem                                                     */
 /* ------------------------------------------------------------------ */
 
-export async function archiveMenuItem(
-  input: unknown,
-): Promise<ActionResult> {
+export async function archiveMenuItem(input: unknown): Promise<ActionResult> {
   try {
-    const data = z
-      .object({ menuItemId: z.string().cuid() })
-      .parse(input);
+    const data = z.object({ menuItemId: z.string().cuid() }).parse(input);
     const session = await getSession();
     if (!session?.user?.id) throw new UnauthorizedError("Non authentifié");
 
@@ -553,7 +535,7 @@ export async function archiveMenuItem(
       where: { id: data.menuItemId },
       select: {
         section: {
-          select: { menu: { select: { workspaceId: true, MenuSlug: true } } },
+          select: { menu: { select: { workspaceId: true, menuSlug: true } } },
         },
       },
     });
@@ -572,7 +554,7 @@ export async function archiveMenuItem(
     });
 
     revalidatePath(
-      `/store/[workspaceSlug]/menus/${item.section.menu.MenuSlug}`,
+      `/store/[workspaceSlug]/menus/${item.section.menu.menuSlug}`,
       "page",
     );
     return { ok: true };
@@ -585,9 +567,7 @@ export async function archiveMenuItem(
 /* reorderMenuItems                                                    */
 /* ------------------------------------------------------------------ */
 
-export async function reorderMenuItems(
-  input: unknown,
-): Promise<ActionResult> {
+export async function reorderMenuItems(input: unknown): Promise<ActionResult> {
   try {
     const data = menuReorderSchema.parse(input);
     if (data.type !== "items") {
@@ -602,7 +582,7 @@ export async function reorderMenuItems(
 
     const menu = await prisma.menu.findUnique({
       where: { id: data.menuId },
-      select: { workspaceId: true, MenuSlug: true },
+      select: { workspaceId: true, menuSlug: true },
     });
     if (!menu) {
       return { ok: false, error: "Menu introuvable", code: "NOT_FOUND" };
@@ -619,7 +599,7 @@ export async function reorderMenuItems(
       ),
     );
 
-    revalidatePath(`/store/[workspaceSlug]/menus/${menu.MenuSlug}`, "page");
+    revalidatePath(`/store/[workspaceSlug]/menus/${menu.menuSlug}`, "page");
     return { ok: true };
   } catch (error) {
     return handleError(error);
@@ -648,7 +628,7 @@ export async function upsertSiteMenuItem(
         select: {
           section: {
             select: {
-              menu: { select: { workspaceId: true, MenuSlug: true } },
+              menu: { select: { workspaceId: true, menuSlug: true } },
             },
           },
         },
@@ -693,7 +673,7 @@ export async function upsertSiteMenuItem(
     });
 
     revalidatePath(
-      `/store/[workspaceSlug]/menus/${menuItem.section.menu.MenuSlug}`,
+      `/store/[workspaceSlug]/menus/${menuItem.section.menu.menuSlug}`,
       "page",
     );
     return { ok: true };

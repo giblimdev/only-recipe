@@ -8,7 +8,7 @@ generic :        false
 role :           Actions modifier : createModifierGroup,
                  updateModifierGroup, upsertModifier, deleteModifier,
                  attachModifierGroup, detachModifierGroup.
-                 Champ Prisma `MenuSlug` (PascalCase).
+                 Champ Prisma `menuSlug` (camelCase).
 
 flow :           parse → session → garde workspace → service → revalidate.
 
@@ -78,9 +78,11 @@ type ActionResult<T = void> =
   | { ok: true; data?: T }
   | { ok: false; error: string; code?: string };
 
-function handleError(
-  error: unknown,
-): { ok: false; error: string; code?: string } {
+function handleError(error: unknown): {
+  ok: false;
+  error: string;
+  code?: string;
+} {
   if (error instanceof z.ZodError) {
     return {
       ok: false,
@@ -226,9 +228,7 @@ export async function upsertModifier(
 /* deleteModifier                                                      */
 /* ------------------------------------------------------------------ */
 
-export async function deleteModifier(
-  input: unknown,
-): Promise<ActionResult> {
+export async function deleteModifier(input: unknown): Promise<ActionResult> {
   try {
     const data = z.object({ modifierId: z.string().cuid() }).parse(input);
     const session = await getSession();
@@ -242,10 +242,7 @@ export async function deleteModifier(
       return { ok: false, error: "Modifier introuvable", code: "NOT_FOUND" };
     }
 
-    await assertMembershipActive(
-      modifier.group.workspaceId,
-      session.user.id,
-    );
+    await assertMembershipActive(modifier.group.workspaceId, session.user.id);
 
     await prisma.modifier.delete({ where: { id: data.modifierId } });
 
@@ -274,7 +271,7 @@ export async function attachModifierGroup(
         select: {
           section: {
             select: {
-              menu: { select: { workspaceId: true, MenuSlug: true } },
+              menu: { select: { workspaceId: true, menuSlug: true } },
             },
           },
         },
@@ -318,7 +315,7 @@ export async function attachModifierGroup(
     });
 
     revalidatePath(
-      `/store/[workspaceSlug]/menus/${menuItem.section.menu.MenuSlug}`,
+      `/store/[workspaceSlug]/menus/${menuItem.section.menu.menuSlug}`,
       "page",
     );
     return { ok: true };
@@ -344,7 +341,7 @@ export async function detachModifierGroup(
       select: {
         section: {
           select: {
-            menu: { select: { workspaceId: true, MenuSlug: true } },
+            menu: { select: { workspaceId: true, menuSlug: true } },
           },
         },
       },
@@ -368,7 +365,7 @@ export async function detachModifierGroup(
     });
 
     revalidatePath(
-      `/store/[workspaceSlug]/menus/${menuItem.section.menu.MenuSlug}`,
+      `/store/[workspaceSlug]/menus/${menuItem.section.menu.menuSlug}`,
       "page",
     );
     return { ok: true };

@@ -71,7 +71,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { inputClass, labelClass } from "@/components/ui/field";
+import { inputClass, labelClass } from "@/components/ui/form-field-styles";
 import {
   ModifierIngredientPicker,
   type IngredientOption,
@@ -117,12 +117,8 @@ export function ModifierDialog(props: ModifierDialogProps) {
   const [ingredientId, setIngredientId] = useState<string | null>(
     initial?.ingredientId ?? null,
   );
-  const [quantity, setQuantity] = useState(
-    initial?.quantity?.toString() ?? "",
-  );
-  const [isAvailable, setIsAvailable] = useState(
-    initial?.isAvailable ?? true,
-  );
+  const [quantity, setQuantity] = useState(initial?.quantity?.toString() ?? "");
+  const [isAvailable, setIsAvailable] = useState(initial?.isAvailable ?? true);
   const [displayOrder, setDisplayOrder] = useState(
     initial?.displayOrder?.toString() ?? "0",
   );
@@ -316,11 +312,7 @@ export function ModifierDialog(props: ModifierDialogProps) {
               Annuler
             </Button>
             <Button type="submit" disabled={pending}>
-              {pending
-                ? "Enregistrement…"
-                : isEdit
-                  ? "Enregistrer"
-                  : "Créer"}
+              {pending ? "Enregistrement…" : isEdit ? "Enregistrer" : "Créer"}
             </Button>
           </DialogFooter>
         </form>

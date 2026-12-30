@@ -12,7 +12,7 @@ role :           Assistant d'import CSV pour les ingrédients.
                  et affiche created/failed. Client Component justifié
                  par FileReader + appels actions.
 
-flow :           file input → parse CSV → rows[] → importIngredients →
+flow :           file input → parse CSV → rows[] → importIngredients → 
                  display { created, failed[] } → refresh.
 
 ecosystem :      Ingredient = [
@@ -84,7 +84,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { errorTextClass } from "@/components/ui/field";
+import { errorTextClass } from "@/components/ui/form-field-styles";
 
 type ParsedRow = {
   readonly name: string;
@@ -122,7 +122,8 @@ function parseCsv(text: string): ParsedRow[] {
     rows.push({
       name,
       defaultUnit,
-      unitPrice: price !== undefined && Number.isFinite(price) ? price : undefined,
+      unitPrice:
+        price !== undefined && Number.isFinite(price) ? price : undefined,
       description: parts[3] || undefined,
     });
   }
@@ -238,8 +239,10 @@ export function IngredientImportWizard({
           <DialogTitle>Importer des ingrédients (CSV)</DialogTitle>
           <DialogDescription>
             Format attendu : une ligne d&apos;en-tête puis des lignes{" "}
-            <span className="font-mono text-xs">name,unit,price,description</span>.
-            Unités : G, KG, MG, ML, CL, L, PIECE, CUILLERE_A_CAFE,
+            <span className="font-mono text-xs">
+              name,unit,price,description
+            </span>
+            . Unités : G, KG, MG, ML, CL, L, PIECE, CUILLERE_A_CAFE,
             CUILLERE_A_SOUPE, PINCEE, PORTION, BOTTLE, PACK.
           </DialogDescription>
         </DialogHeader>
@@ -308,7 +311,8 @@ export function IngredientImportWizard({
                     </table>
                     {rows.length > 20 ? (
                       <p className="px-3 py-2 text-xs text-muted-foreground">
-                        + {rows.length - 20} autre{rows.length - 20 > 1 ? "s" : ""}…
+                        + {rows.length - 20} autre
+                        {rows.length - 20 > 1 ? "s" : ""}…
                       </p>
                     ) : null}
                   </div>

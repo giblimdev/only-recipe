@@ -91,7 +91,7 @@ export function MenuDuplicateDialog({
       if (res.ok && res.data) {
         toast.success("Menu dupliqué");
         setOpen(false);
-        router.push(`/store/${workspaceSlug}/menus/${res.data.MenuSlug}`);
+        router.push(`/store/${workspaceSlug}/menus/${res.data.menuSlug}`);
       } else if (!res.ok) {
         toast.error(res.error);
       }

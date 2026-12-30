@@ -11,9 +11,12 @@ const links = [
   { href: "/dev/Cmd", label: "Cmd" },
   { href: "/dev/link/Ia", label: "IA" },
   { href: "/dev/link/references", label: "Références" },
+  { href: "/dev/schema", label: "schema" },
 ];
 
-export default function DevLayout({ children }: Readonly<{ children: ReactNode }>) {
+export default function DevLayout({
+  children,
+}: Readonly<{ children: ReactNode }>) {
   return (
     <div className="min-h-screen flex flex-col bg-gray-50">
       <header className="border-b bg-white">

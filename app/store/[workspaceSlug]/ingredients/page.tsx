@@ -8,12 +8,12 @@ generic :        false
 role :           Référentiel ingrédients. Server Component. Liste paginée
                  + filtres URL (q, category, allergen, active). Rend
                  IngredientTable + IngredientFilters + toolbar (création +
-                 import CSV).
+                 import/export JSON/CSV). Style Rappi/UberEats.
 
-flow :           GET /store/[ws]/ingredients?q=x&page=2 → page sync → 
+flow :           GET /store/[ws]/ingredients?q=x&page=2 → page sync →
                  Content async → getWorkspaceBySlug → getSession →
-                 assertMembershipActive → listIngredientsForWorkspace
-                 (ou query dédiée si filtres) → rendu.
+                 assertMembershipActive → listIngredientsForWorkspace →
+                 rendu (toolbar reçoit workspaceId + workspaceSlug).
 
 ecosystem :      Ingredient = [
                    "@/app/store/[workspaceSlug]/ingredient-categories/page.tsx",
@@ -31,6 +31,7 @@ ecosystem :      Ingredient = [
                    "@/components/store/ingredients/IngredientDialog.tsx",
                    "@/components/store/ingredients/IngredientFilters.tsx",
                    "@/components/store/ingredients/IngredientHeader.tsx",
+                   "@/components/store/ingredients/IngredientImportExportJson.tsx",
                    "@/components/store/ingredients/IngredientImportWizard.tsx",
                    "@/components/store/ingredients/IngredientOverviewTab.tsx",
                    "@/components/store/ingredients/IngredientPurchaseTab.tsx",
@@ -49,6 +50,7 @@ ecosystem :      Ingredient = [
 relatedFiles :   [
                    "@/lib/server/store/ingredients/queries.ts",
                    "@/components/store/ingredients/IngredientTable.tsx",
+                   "@/components/store/ingredients/IngredientToolbar.tsx",
                  ]
 
 imports :        [
@@ -112,7 +114,7 @@ function getParam(value: string | string[] | undefined): string | undefined {
 
 export default function IngredientsPage({ params, searchParams }: PageProps) {
   return (
-    <main className="mx-auto w-full max-w-7xl space-y-6 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
+    <main className="mx-auto w-full max-w-[1500px] space-y-6 px-3 py-4 sm:px-5 sm:py-6 lg:px-7">
       <Suspense fallback={<IngredientsListSkeleton />}>
         <IngredientsContent params={params} searchParams={searchParams} />
       </Suspense>
@@ -137,8 +139,6 @@ async function IngredientsContent({ params, searchParams }: PageProps) {
     throw error;
   }
 
-  // Filtre simple côté serveur (les filtres avancés sont gérés par
-  // IngredientFilters → URL et requête Prisma dédiée à venir).
   const q = getParam(sp.q)?.trim() ?? "";
 
   const all = await listIngredientsForWorkspace(workspace.id);
@@ -147,57 +147,66 @@ async function IngredientsContent({ params, searchParams }: PageProps) {
     : all;
 
   return (
-    <>
-      <header className="flex flex-wrap items-baseline justify-between gap-3">
+    <div className="space-y-6">
+      <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
+          <p className="text-[10px] font-bold uppercase tracking-[0.15em] text-[#FF5A36]">
+            Référentiel
+          </p>
+          <h1 className="mt-1 text-2xl font-extrabold tracking-tight text-[#20242D] sm:text-3xl">
             Ingrédients
           </h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            {filtered.length} ingrédient
-            {filtered.length > 1 ? "s" : ""}
+          <p className="mt-1 text-xs text-[#9299A5]">
+            {filtered.length} ingrédient{filtered.length > 1 ? "s" : ""}
           </p>
         </div>
       </header>
 
-      <IngredientToolbar workspaceSlug={workspaceSlug} />
+      <IngredientToolbar
+        workspaceId={workspace.id}
+        workspaceSlug={workspaceSlug}
+      />
 
       <IngredientFilters workspaceSlug={workspaceSlug} />
 
       {filtered.length === 0 ? (
-        <section className="rounded-2xl border border-border/60 bg-card p-10 text-center">
-          <p className="text-sm text-muted-foreground">
+        <section
+          aria-label="Aucun ingrédient"
+          className="rounded-2xl border border-dashed border-[#DDE1E7] bg-white px-6 py-12 text-center"
+        >
+          <p className="text-sm font-semibold text-[#454B56]">
             {q
               ? `Aucun ingrédient ne correspond à « ${q} ».`
-              : "Aucun ingrédient pour le moment. Créez-en un ou importez un CSV."}
+              : "Aucun ingrédient pour le moment."}
+          </p>
+          <p className="mt-1 text-xs text-[#9299A5]">
+            Créez-en un ou importez un fichier JSON.
           </p>
         </section>
       ) : (
         <IngredientTable items={filtered} workspaceSlug={workspaceSlug} />
       )}
-    </>
+    </div>
   );
 }
 
 function IngredientsListSkeleton() {
   return (
-    <div aria-busy="true" className="space-y-6">
+    <div aria-busy="true" className="animate-pulse space-y-6">
       <div className="space-y-2">
-        <div className="h-9 w-44 animate-pulse rounded-lg bg-muted" />
-        <div className="h-4 w-28 animate-pulse rounded bg-muted" />
+        <div className="h-3 w-24 rounded bg-[#E9EBEF]" />
+        <div className="h-8 w-48 rounded-lg bg-[#E9EBEF]" />
+        <div className="h-4 w-28 rounded bg-[#E9EBEF]" />
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="h-10 w-64 animate-pulse rounded-lg bg-muted" />
-        <div className="h-10 w-40 animate-pulse rounded-lg bg-muted" />
+        <div className="h-10 w-64 rounded-lg bg-[#E9EBEF]" />
+        <div className="h-10 w-40 rounded-lg bg-[#E9EBEF]" />
       </div>
 
       <div className="space-y-2">
         {Array.from({ length: 8 }, (_, i) => (
-          <div
-            key={i}
-            className="h-12 animate-pulse rounded-xl border border-border/60 bg-muted/40"
-          />
+          <div key={i} className="h-12 rounded-xl bg-[#E9EBEF]" />
         ))}
       </div>
     </div>

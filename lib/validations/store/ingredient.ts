@@ -6,46 +6,19 @@ type :           helper
 generic :        false
 
 role :           Schémas Zod ingrédient : création, update, upsert
-                 conversion, linkRecipeOutput (G9). La validation de
-                 compatibilité d'unité pour linkRecipeOutput est faite
-                 dans l'action via convertRecipeUnit (accès DB requis
-                 pour les unités non métriques).
+                 conversion, linkRecipeOutput (G9), import/export JSON.
+                 La validation de compatibilité d'unité pour linkRecipeOutput
+                 est faite dans l'action via convertRecipeUnit (accès DB
+                 requis pour les unités non métriques).
 
 flow :           ingredientCreateSchema → createIngredient.
                  ingredientUpdateSchema → updateIngredient.
-                 ingredientUnitUpsertSchema → createIngredientConversion / update.
+                 ingredientUnitUpsertSchema → createIngredientConversion.
                  linkRecipeOutputSchema → linkRecipeOutput.
+                 ingredientExportJsonSchema → exportIngredientsJson.
+                 ingredientImportJsonSchema → importIngredientsJson.
 
-ecosystem :      Ingredient = [
-                   "@/app/store/[workspaceSlug]/ingredient-categories/page.tsx",
-                   "@/app/store/[workspaceSlug]/ingredients/[ingredientSlug]/page.tsx",
-                   "@/app/store/[workspaceSlug]/ingredients/page.tsx",
-                   "@/app/store/actions/ingredient-actions.ts",
-                   "@/components/store/ingredients/AllergenBadges.tsx",
-                   "@/components/store/ingredients/CostCell.tsx",
-                   "@/components/store/ingredients/IngredientAllergenPicker.tsx",
-                   "@/components/store/ingredients/IngredientAllergensTab.tsx",
-                   "@/components/store/ingredients/IngredientCategoriesTab.tsx",
-                   "@/components/store/ingredients/IngredientCategoryPicker.tsx",
-                   "@/components/store/ingredients/IngredientConversionEditor.tsx",
-                   "@/components/store/ingredients/IngredientConversionsTab.tsx",
-                   "@/components/store/ingredients/IngredientDialog.tsx",
-                   "@/components/store/ingredients/IngredientFilters.tsx",
-                   "@/components/store/ingredients/IngredientHeader.tsx",
-                   "@/components/store/ingredients/IngredientImportWizard.tsx",
-                   "@/components/store/ingredients/IngredientOverviewTab.tsx",
-                   "@/components/store/ingredients/IngredientPurchaseTab.tsx",
-                   "@/components/store/ingredients/IngredientRecipeUsageTab.tsx",
-                   "@/components/store/ingredients/IngredientSourceRecipeTab.tsx",
-                   "@/components/store/ingredients/IngredientStockTab.tsx",
-                   "@/components/store/ingredients/IngredientTable.tsx",
-                   "@/components/store/ingredients/IngredientToolbar.tsx",
-                   "@/components/store/ingredients/PurchasePricingFields.tsx",
-                   "@/components/store/ingredients/UnitBadge.tsx",
-                   "@/components/store/recipes/RecipeProductionLink.tsx",
-                   "@/lib/server/store/ingredients/queries.ts",
-                   "@/lib/validations/store/ingredient.ts",
-                 ]
+ecosystem :      Ingredient = [ ... identique à l'original ... ]
 
 relatedFiles :   [
                    "@/lib/server/store/recipes/conversion.ts",
@@ -60,10 +33,14 @@ exports :        [
                    "ingredientUnitUpsertSchema",
                    "linkRecipeOutputSchema",
                    "unlinkRecipeOutputSchema",
+                   "ingredientExportJsonSchema",
+                   "ingredientImportJsonSchema",
                    "IngredientCreateInput",
                    "IngredientUpdateInput",
                    "IngredientUnitUpsertInput",
                    "LinkRecipeOutputInput",
+                   "IngredientExportJsonInput",
+                   "IngredientImportJsonInput",
                  ]
 
 useBy :          ["@/app/store/actions/ingredient-actions.ts"]
@@ -117,12 +94,13 @@ export const ingredientCreateSchema = z
     purchasePrice: z.number().nonnegative().nullable().optional(),
     isActive: z.boolean().default(true),
     displayOrder: z.number().int().nonnegative().optional(),
+    /** Catégories à lier à la création (atomique avec l'ingrédient). */
+    categoryIds: z.array(z.string().cuid()).optional(),
   })
   .refine(
     (data) => {
       const hasPurchaseQty = data.purchaseQuantity != null;
       const hasPurchasePrice = data.purchasePrice != null;
-      // Si l'un est fourni, l'autre doit l'être aussi.
       return hasPurchaseQty === hasPurchasePrice;
     },
     {
@@ -171,8 +149,7 @@ export type IngredientUnitUpsertInput = z.infer<
 >;
 
 /* ------------------------------------------------------------------ */
-/* linkRecipeOutput (G9) — la validation de compatibilité d'unité     */
-/* est faite dans l'action via convertRecipeUnit (DB).                */
+/* linkRecipeOutput (G9)                                               */
 /* ------------------------------------------------------------------ */
 
 export const linkRecipeOutputSchema = z.object({
@@ -186,3 +163,38 @@ export type LinkRecipeOutputInput = z.infer<typeof linkRecipeOutputSchema>;
 export const unlinkRecipeOutputSchema = z.object({
   ingredientId: z.string().cuid(),
 });
+
+/* ------------------------------------------------------------------ */
+/* Import / Export JSON                                                */
+/* ------------------------------------------------------------------ */
+
+export const ingredientExportJsonSchema = z.object({
+  workspaceId: z.string().cuid(),
+});
+
+export type IngredientExportJsonInput = z.infer<
+  typeof ingredientExportJsonSchema
+>;
+
+export const ingredientImportJsonRowSchema = z.object({
+  name: z.string().min(1).max(200),
+  description: z.string().max(2000).optional(),
+  defaultUnit: unitEnum,
+  unitPrice: z.number().nonnegative().optional(),
+  purchaseUnit: unitEnum.nullable().optional(),
+  purchaseQuantity: z.number().positive().nullable().optional(),
+  purchasePrice: z.number().nonnegative().nullable().optional(),
+  isActive: z.boolean().optional(),
+});
+
+export const ingredientImportJsonSchema = z.object({
+  workspaceId: z.string().cuid(),
+  ingredients: z
+    .array(ingredientImportJsonRowSchema)
+    .min(1)
+    .max(1000),
+});
+
+export type IngredientImportJsonInput = z.infer<
+  typeof ingredientImportJsonSchema
+>;

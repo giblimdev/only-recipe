@@ -1,51 +1,71 @@
 /*
 path :           components/store/brands/BrandCard.tsx
-tag :            ["store", "brands", "card", "presentation", "grid", "navigation"]
+tag :            [
+                   "store", "brands", "card", "presentation",
+                   "grid", "navigation"
+                 ]
 projectId:       <MiamMiamListo>
 type:            component
 generic:         false
 
-role:            Carte de présentation d'une marque. Affiche le nom, le slug,
-                 la description, les compteurs d'établissements, menus,
-                 recettes et équipes, ainsi que le statut. Le nom et le lien
-                 « Ouvrir la fiche » permettent d'accéder à la fiche détaillée.
-                 Les actions de modification et d'archivage sont réservées
-                 aux utilisateurs disposant du droit canManage.
+role:            Carte de présentation d'une marque. Affiche le nom,
+                 le slug, la description, les compteurs d'établissements,
+                 de menus, de recettes et d'équipes, ainsi que le statut.
+                 Le nom et le lien Ouvrir la fiche permettent d'accéder
+                 à la fiche détaillée de la marque.
+                 Les actions de gestion sont conditionnées par canManage.
 
-flow:            BrandCard → rendu de l'en-tête (nom cliquable + statut) →
-                 description optionnelle → grille de compteurs →
-                 lien vers la fiche détaillée → actions conditionnelles
-                 BrandDialog / BrandArchiveDialog selon canManage.
+flow:            BrandCard
+                   → en-tête avec nom cliquable
+                   → description
+                   → compteurs
+                   → lien Ouvrir la fiche
+                   → BrandDialog et BrandArchiveDialog si canManage.
 
 ecosystem:       Brand = [
                    "@/app/store/[workspaceSlug]/brands/page.tsx",
                    "@/app/store/[workspaceSlug]/brands/[brandSlug]/page.tsx",
-                   "@/app/store/actions/brand-actions.ts",
                    "@/components/store/brands/BrandArchiveDialog.tsx",
                    "@/components/store/brands/BrandCard.tsx",
                    "@/components/store/brands/BrandDialog.tsx",
                    "@/components/store/brands/BrandModuleView.tsx",
                    "@/components/store/brands/BrandTable.tsx",
-                   "@/components/store/brands/BrandViewToggle.tsx",
-                   "@/lib/server/store/workspaces/organization.ts",
+                   "@/components/store/brands/BrandViewToggle.tsx"
                  ]
 
-relatedFiles:    ["@/components/store/brands/BrandDialog.tsx",
-                  "@/components/store/brands/BrandArchiveDialog.tsx",
-                  "@/components/store/brands/BrandModuleView.tsx",
-                  "@/components/store/brands/BrandTable.tsx"]
+relatedFiles:    [
+                   "@/components/store/brands/BrandDialog.tsx",
+                   "@/components/store/brands/BrandArchiveDialog.tsx",
+                   "@/components/store/brands/BrandModuleView.tsx",
+                   "@/components/store/brands/BrandTable.tsx"
+                 ]
 
-imports:         ["next/link (Link)",
-                  "@/components/store/brands/BrandArchiveDialog (BrandArchiveDialog)",
-                  "@/components/store/brands/BrandDialog (BrandDialog)"]
+imports:         [
+                   "next/link (Link)",
+                   "lucide-react (ArrowUpRight)",
+                   "@/components/store/brands/BrandArchiveDialog",
+                   "@/components/store/brands/BrandDialog"
+                 ]
 
 exports:         ["BrandCard", "BrandCardRow"]
 
-useBy:           ["@/components/store/brands/BrandModuleView.tsx"]
+useBy:           [
+                   "@/components/store/brands/BrandModuleView.tsx"
+                 ]
 
-userStories:     ["*en tant que membre je veux consulter les marques sous forme de cartes",
-                  "*en tant que membre je veux ouvrir la fiche détaillée d'une marque depuis sa carte",
-                  "*en tant qu'administrateur je veux modifier ou archiver une marque depuis sa carte"]
+userStories:     [
+                   "*en tant que membre je veux consulter les marques sous forme de cartes",
+                   "*en tant que membre je veux ouvrir la fiche détaillée d'une marque depuis sa carte",
+                   "*en tant qu'administrateur je veux modifier ou archiver une marque depuis sa carte"
+                 ]
+
+constraints:     [
+                   "Le nom de la marque doit être cliquable",
+                   "Le lien Ouvrir la fiche doit être visible",
+                   "workspaceSlug et brand.slug déterminent la destination",
+                   "Ne pas rendre toute la carte cliquable",
+                   "Les actions administratives restent indépendantes des liens"
+                 ]
 
 status:          wip
 pathChecked:     ✘false
@@ -55,8 +75,15 @@ scriptChecked:   ✘false
 
 import Link from "next/link";
 
+import { ArrowUpRight } from "lucide-react";
+
 import { BrandArchiveDialog } from "@/components/store/brands/BrandArchiveDialog";
+
 import { BrandDialog } from "@/components/store/brands/BrandDialog";
+
+/* ------------------------------------------------------------------ */
+/* Types                                                              */
+/* ------------------------------------------------------------------ */
 
 export type BrandCardRow = {
   readonly id: string;
@@ -67,6 +94,7 @@ export type BrandCardRow = {
   readonly phone: string | null;
   readonly email: string | null;
   readonly status: "ACTIVE" | "INACTIVE" | "ARCHIVED";
+
   readonly _count: {
     readonly sites: number;
     readonly menus: number;
@@ -82,26 +110,54 @@ type BrandCardProps = {
   readonly canManage: boolean;
 };
 
+/* ------------------------------------------------------------------ */
+/* Component                                                          */
+/* ------------------------------------------------------------------ */
+
 export function BrandCard({
   brand,
   workspaceId,
   workspaceSlug,
   canManage,
 }: BrandCardProps) {
+
   const isActive = brand.status === "ACTIVE";
 
-  const brandDetailHref =
+  const detailHref =
     `/store/${workspaceSlug}/brands/${brand.slug}`;
 
   return (
-    <article className="flex min-w-0 flex-col gap-4 rounded-2xl border border-border/70 bg-card p-4 shadow-sm transition hover:border-[#FFD1C5] hover:shadow-md">
-      {/* En-tête : nom cliquable et statut */}
+    <article
+      className="
+        flex min-w-0 flex-col gap-4
+        rounded-2xl border border-border/70
+        bg-card p-4 shadow-sm
+        transition-all duration-200
+        hover:border-[#FFD1C5] hover:shadow-md
+      "
+    >
+
+      {/* ============================================================
+          HEADER : BRAND NAME AND STATUS
+      ============================================================ */}
+
       <header className="flex items-start justify-between gap-2">
+
         <div className="min-w-0">
+
           <Link
-            href={brandDetailHref}
+            href={detailHref}
             aria-label={`Ouvrir la fiche de la marque ${brand.name}`}
-            className="block truncate text-sm font-bold text-[#20242D] underline-offset-4 hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF5A36] focus-visible:ring-offset-2"
+            className="
+              block truncate text-sm font-bold text-[#20242D]
+              underline-offset-4
+              transition-colors
+              hover:text-[#FF5A36] hover:underline
+              focus-visible:outline-none
+              focus-visible:ring-2
+              focus-visible:ring-[#FF5A36]
+              focus-visible:ring-offset-2
+            "
           >
             {brand.name}
           </Link>
@@ -109,6 +165,7 @@ export function BrandCard({
           <p className="truncate text-xs text-muted-foreground">
             /{brand.slug}
           </p>
+
         </div>
 
         <span
@@ -120,9 +177,13 @@ export function BrandCard({
         >
           {isActive ? "Active" : "Inactive"}
         </span>
+
       </header>
 
-      {/* Description */}
+      {/* ============================================================
+          DESCRIPTION
+      ============================================================ */}
+
       {brand.description ? (
         <p className="line-clamp-2 text-xs leading-5 text-muted-foreground">
           {brand.description}
@@ -133,8 +194,12 @@ export function BrandCard({
         </p>
       )}
 
-      {/* Indicateurs */}
+      {/* ============================================================
+          COUNTERS
+      ============================================================ */}
+
       <dl className="grid grid-cols-2 gap-2">
+
         <div className="rounded-xl bg-muted/40 p-2.5">
           <dt className="text-[10px] font-semibold text-muted-foreground">
             Établissements
@@ -170,30 +235,61 @@ export function BrandCard({
             {brand._count.teams}
           </dd>
         </div>
+
       </dl>
 
-      {/* Navigation et actions */}
+      {/* ============================================================
+          FOOTER : DETAIL LINK AND ADMIN ACTIONS
+      ============================================================ */}
+
       <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-border/50 pt-3">
+
+        {/* Lien accessible à tous les membres autorisés */}
+
         <Link
-          href={brandDetailHref}
+          href={detailHref}
           aria-label={`Consulter la fiche de ${brand.name}`}
-          className="inline-flex items-center gap-1.5 rounded-lg bg-[#FFF1EC] px-3 py-2 text-xs font-semibold text-[#D94B2B] transition hover:bg-[#FFE2D9] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF5A36] focus-visible:ring-offset-2"
+          className="
+            inline-flex items-center gap-1.5
+            rounded-lg bg-[#FFF1EC]
+            px-3 py-2
+            text-xs font-bold text-[#D94B2B]
+            transition-colors
+            hover:bg-[#FFE2D9]
+            focus-visible:outline-none
+            focus-visible:ring-2
+            focus-visible:ring-[#FF5A36]
+            focus-visible:ring-offset-2
+          "
         >
           Ouvrir la fiche
-          <span aria-hidden="true">→</span>
+
+          <ArrowUpRight
+            size={14}
+            aria-hidden="true"
+          />
         </Link>
+
+        {/* Actions réservées à OWNER / ADMIN */}
 
         {canManage ? (
           <div className="flex flex-wrap justify-end gap-2">
-            <BrandDialog workspaceId={workspaceId} brand={brand} />
+
+            <BrandDialog
+              workspaceId={workspaceId}
+              brand={brand}
+            />
 
             <BrandArchiveDialog
               brandId={brand.id}
               brandName={brand.name}
             />
+
           </div>
         ) : null}
+
       </footer>
+
     </article>
   );
 }

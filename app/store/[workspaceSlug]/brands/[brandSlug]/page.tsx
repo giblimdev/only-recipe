@@ -1,24 +1,42 @@
 /*
 path :           app/store/[workspaceSlug]/brands/[brandSlug]/page.tsx
+
 tag :            [
-                   "store", "workspace", "brand", "detail",
-                   "recipes", "menus", "sites", "teams",
-                   "gallery", "server-component", "rbac"
+                   "store",
+                   "workspace",
+                   "brand",
+                   "detail",
+                   "recipes",
+                   "menus",
+                   "sites",
+                   "teams",
+                   "gallery",
+                   "server-component",
+                   "rbac"
                  ]
+
 projectId :      <MiamMiamListo>
+
 type :           page
 generic :        false
 
 role :           Fiche détaillée d'une marque commerciale du Workspace.
+
                  Présente l'identité de la marque et les ressources qui
-                 lui sont rattachées : recettes, menus, établissements,
-                 équipes, tags culinaires et galeries.
+                 lui sont rattachées :
+                   - recettes ;
+                   - menus ;
+                   - établissements ;
+                   - équipes ;
+                   - tags culinaires ;
+                   - galeries.
 
                  La recette et le menu dépendent du Workspace et de la
                  Brand. Le Site n'est pas le propriétaire de la recette.
 
                  Le périmètre d'accès est vérifié par
                  listBrandRowsForUser avant toute lecture détaillée.
+
                  MEMBER ne peut consulter que les marques autorisées par
                  ses équipes.
 
@@ -31,9 +49,9 @@ flow :           GET /store/[workspaceSlug]/brands/[brandSlug]
                    → getStoreMembership
                    → listBrandRowsForUser
                    → vérification marque accessible
-                   → prisma.brand.findFirst (workspaceId + slug)
+                   → getBrandDetailForWorkspace
                    → lecture des relations Brand
-                   → rendu des six sections.
+                   → rendu des sections détaillées.
 
 ecosystem :      Brand = [
                    "@/app/store/[workspaceSlug]/brands/page.tsx",
@@ -45,15 +63,16 @@ ecosystem :      Brand = [
                    "@/components/store/brands/BrandDialog.tsx",
                    "@/components/store/brands/BrandArchiveDialog.tsx",
                    "@/lib/server/store/workspaces/runtime.ts",
-                   "@/lib/server/store/workspaces/organization.ts"
+                   "@/lib/server/store/workspaces/organization.ts",
+                   "@/lib/server/store/brands/brand-detail-query.ts"
                  ]
 
 relatedFiles :   [
-                   "@/lib/prisma.ts",
-                   "@/lib/server/store/workspaces/runtime.ts",
-                   "@/lib/server/store/workspaces/organization.ts",
-                   "@/components/store/brands/BrandDialog.tsx",
-                   "@/components/store/brands/BrandArchiveDialog.tsx"
+                   "@/lib/server/store/workspaces/runtime",
+                   "@/lib/server/store/workspaces/organization",
+                   "@/lib/server/brands/brand-detail-query",
+                   "@/components/store/brands/BrandDialog",
+                   "@/components/store/brands/BrandArchiveDialog"
                  ]
 
 imports :        [
@@ -61,9 +80,10 @@ imports :        [
                    "next/link",
                    "next/navigation",
                    "lucide-react",
-                   "@/lib/prisma",
+                   "@/lib/generated/prisma/client",
                    "@/lib/server/store/workspaces/runtime",
                    "@/lib/server/store/workspaces/organization",
+                   "@/lib/server/store/brands/brand-detail-query",
                    "@/components/store/brands/BrandDialog",
                    "@/components/store/brands/BrandArchiveDialog"
                  ]
@@ -72,8 +92,7 @@ exports :        ["default (BrandDetailPage)"]
 
 useBy :          [
                    "@/components/store/brands/BrandTable.tsx",
-                   "@/components/store/brands/BrandCard.tsx",
-                   "@/components/store/brands/BrandModuleView.tsx"
+                   "@/components/store/brands/BrandCard.tsx"
                  ]
 
 userStories :    [
@@ -82,25 +101,31 @@ userStories :    [
                    "*en tant que professionnel je veux voir les menus de cette marque",
                    "*en tant que professionnel je veux consulter ses établissements",
                    "*en tant que professionnel je veux consulter ses équipes",
-                   "*en tant qu'administrateur je veux modifier ou archiver une marque"
+                   "*en tant qu'administrateur je veux modifier ou archiver la marque"
                  ]
 
 constraints :    [
                    "Toutes les lectures métier sont scopées au workspaceId",
-                   "Vérifier l'accessibilité de la marque avant les requêtes détaillées",
+                   "Vérifier l'accessibilité de la marque avant la requête détaillée",
                    "Ne pas afficher les recettes d'autres marques",
                    "Ne pas confondre Workspace, Brand et Site",
                    "Ne pas créer de route fictive pour les détails Site ou Team",
                    "Les recettes et menus sont rattachés à Brand",
+                   "Utiliser Menu.MenuSlug avec la casse exacte du schéma Prisma",
                    "Les stocks ne sont pas répartis par marque",
-                   "Respecter les permissions OWNER / ADMIN / MEMBER / GUEST"
+                   "Respecter les permissions OWNER / ADMIN / MEMBER / GUEST",
+                   "La requête Prisma est centralisée dans brand-detail-query.ts"
                  ]
 
-status :         wip
-pathChecked :    ✘false
-metaDataChecked : ✘false
-scriptChecked :  ✘false
+status :         ready-for-integration
+pathChecked :    true
+metaDataChecked : true
+scriptChecked :  false
 */
+
+/* ------------------------------------------------------------------ */
+/* Imports                                                            */
+/* ------------------------------------------------------------------ */
 
 import { Suspense } from "react";
 import Link from "next/link";
@@ -112,10 +137,7 @@ import {
   ArrowUpRight,
   BookOpen,
   Building2,
-  CheckCircle2,
-  Clock3,
   ExternalLink,
-  FileText,
   Images,
   Layers3,
   Mail,
@@ -124,6 +146,7 @@ import {
   Phone,
   Tag,
   Users,
+  type LucideIcon,
 } from "lucide-react";
 
 import type {
@@ -134,8 +157,6 @@ import type {
   TeamStatus,
 } from "@/lib/generated/prisma/client";
 
-import { prisma } from "@/lib/prisma";
-
 import {
   getStoreMembership,
   getStoreSession,
@@ -144,7 +165,10 @@ import {
 
 import { listBrandRowsForUser } from "@/lib/server/store/workspaces/organization";
 
+import { getBrandDetailForWorkspace } from "@/lib/server/store/brands/brand-detail-query";
+
 import { BrandDialog } from "@/components/store/brands/BrandDialog";
+
 import { BrandArchiveDialog } from "@/components/store/brands/BrandArchiveDialog";
 
 /* ------------------------------------------------------------------ */
@@ -162,23 +186,21 @@ type PageProps = {
 /* Status labels                                                      */
 /* ------------------------------------------------------------------ */
 
-const BRAND_STATUS: Record<
-  BrandStatus,
-  { label: string; className: string }
-> = {
-  ACTIVE: {
-    label: "Active",
-    className: "bg-emerald-50 text-emerald-700 ring-emerald-200",
-  },
-  INACTIVE: {
-    label: "Inactive",
-    className: "bg-amber-50 text-amber-700 ring-amber-200",
-  },
-  ARCHIVED: {
-    label: "Archivée",
-    className: "bg-slate-100 text-slate-700 ring-slate-200",
-  },
-};
+const BRAND_STATUS: Record<BrandStatus, { label: string; className: string }> =
+  {
+    ACTIVE: {
+      label: "Active",
+      className: "bg-emerald-50 text-emerald-700 ring-emerald-200",
+    },
+    INACTIVE: {
+      label: "Inactive",
+      className: "bg-amber-50 text-amber-700 ring-amber-200",
+    },
+    ARCHIVED: {
+      label: "Archivée",
+      className: "bg-slate-100 text-slate-700 ring-slate-200",
+    },
+  };
 
 const RECIPE_STATUS: Record<RecipeStatus, string> = {
   DRAFT: "Brouillon",
@@ -210,9 +232,11 @@ const TEAM_STATUS: Record<TeamStatus, string> = {
 
 export default function BrandDetailPage({ params }: PageProps) {
   return (
-    <Suspense fallback={<BrandDetailSkeleton />}>
-      <BrandDetailContent params={params} />
-    </Suspense>
+    <div className="mx-auto w-full max-w-[1440px]">
+      <Suspense fallback={<BrandDetailSkeleton />}>
+        <BrandDetailContent params={params} />
+      </Suspense>
+    </div>
   );
 }
 
@@ -247,21 +271,19 @@ async function BrandDetailContent({ params }: PageProps) {
   /* Membership                     */
   /* ------------------------------ */
 
-  const membership = await getStoreMembership(
-    workspace.id,
-    session.user.id,
-  );
+  const membership = await getStoreMembership(workspace.id, session.user.id);
 
-  const canManage =
-    membership.role === "OWNER" ||
-    membership.role === "ADMIN";
+  const canManage = membership.role === "OWNER" || membership.role === "ADMIN";
 
   /* ------------------------------ */
   /* Accessible brands              */
   /* ------------------------------ */
 
-  // Important : un MEMBER ne peut pas accéder à une marque
-  // simplement en connaissant son slug.
+  // Un membre ne peut pas accéder à une marque simplement
+  // en connaissant son slug.
+  //
+  // La liste des marques accessibles est vérifiée AVANT
+  // le chargement des données détaillées.
 
   const accessibleBrands = await listBrandRowsForUser({
     workspaceId: workspace.id,
@@ -280,173 +302,31 @@ async function BrandDetailContent({ params }: PageProps) {
   /* Brand detail                   */
   /* ------------------------------ */
 
-  const brand = await prisma.brand.findFirst({
-    where: {
-      id: accessibleBrand.id,
-      workspaceId: workspace.id,
-      slug: brandSlug,
-      deletedAt: null,
-      status: { not: "ARCHIVED" },
-    },
-    select: {
-      id: true,
-      name: true,
-      slug: true,
-      description: true,
-      logoUrl: true,
-      coverImageUrl: true,
-      website: true,
-      phone: true,
-      email: true,
-      status: true,
-      createdAt: true,
-      updatedAt: true,
+  // La requête Prisma est centralisée dans :
+  // lib/server/store/brands/brand-detail-query.ts
+  //
+  // Le module charge :
+  // - les recettes ;
+  // - les menus et leurs sections ;
+  // - les établissements ;
+  // - les équipes ;
+  // - les tags culinaires ;
+  // - les galeries.
 
-      recipes: {
-        where: {
-          workspaceId: workspace.id,
-          deletedAt: null,
-          status: { not: "ARCHIVED" },
-        },
-        select: {
-          id: true,
-          title: true,
-          recipeSlug: true,
-          status: true,
-          costStale: true,
-          updatedAt: true,
-        },
-        orderBy: [
-          { displayOrder: "asc" },
-          { title: "asc" },
-        ],
-      },
-
-      menus: {
-        where: {
-          workspaceId: workspace.id,
-          deletedAt: null,
-          status: { not: "ARCHIVED" },
-        },
-        select: {
-          id: true,
-          name: true,
-          MenuSlug: true,
-          status: true,
-          validFrom: true,
-          validUntil: true,
-          sections: {
-            select: {
-              id: true,
-              name: true,
-              isActive: true,
-              _count: {
-                select: { items: true },
-              },
-            },
-            orderBy: { displayOrder: "asc" },
-          },
-        },
-        orderBy: [
-          { displayOrder: "asc" },
-          { name: "asc" },
-        ],
-      },
-
-      sites: {
-        where: {
-          site: {
-            is: {
-              workspaceId: workspace.id,
-              deletedAt: null,
-            },
-          },
-        },
-        select: {
-          isPrimary: true,
-          site: {
-            select: {
-              id: true,
-              name: true,
-              slug: true,
-              city: true,
-              country: true,
-              status: true,
-              acceptingOrders: true,
-            },
-          },
-        },
-        orderBy: { isPrimary: "desc" },
-      },
-
-      teams: {
-        where: {
-          team: {
-            is: {
-              workspaceId: workspace.id,
-              status: {
-                not: "ARCHIVED",
-              },
-              ...(membership.role === "MEMBER"
-                ? {
-                    members: {
-                      some: { userId: session.user.id },
-                    },
-                  }
-                : {}),
-            },
-          },
-        },
-        select: {
-          team: {
-            select: {
-              id: true,
-              name: true,
-              slug: true,
-              status: true,
-              _count: {
-                select: { members: true },
-              },
-            },
-          },
-        },
-      },
-
-      cuisineTags: {
-        select: {
-          cuisineTag: {
-            select: {
-              id: true,
-              name: true,
-              slug: true,
-            },
-          },
-        },
-      },
-
-      galleries: {
-        where: { deletedAt: null },
-        select: {
-          id: true,
-          name: true,
-          description: true,
-          galleryItems: {
-            orderBy: { order: "asc" },
-            select: {
-              id: true,
-              url: true,
-              altText: true,
-            },
-          },
-        },
-        orderBy: { createdAt: "desc" },
-      },
-    },
+  const brand = await getBrandDetailForWorkspace({
+    workspaceId: workspace.id,
+    brandSlug,
+    userId: session.user.id,
+    restrictTeamsToUser: membership.role === "MEMBER",
   });
 
-  if (!brand) {
+  if (!brand || brand.id !== accessibleBrand.id) {
     notFound();
   }
+
+  /* ---------------------------------------------------------------- */
+  /* Rendering                                                        */
+  /* ---------------------------------------------------------------- */
 
   return (
     <div className="space-y-7">
@@ -458,10 +338,7 @@ async function BrandDetailContent({ params }: PageProps) {
         aria-label="Fil d'Ariane"
         className="flex flex-wrap items-center gap-2 text-xs text-[#9299A5]"
       >
-        <Link
-          href={`/store/${workspaceSlug}`}
-          className="hover:text-[#FF5A36]"
-        >
+        <Link href={`/store/${workspaceSlug}`} className="hover:text-[#FF5A36]">
           Workspace
         </Link>
 
@@ -476,10 +353,7 @@ async function BrandDetailContent({ params }: PageProps) {
 
         <span aria-hidden="true">/</span>
 
-        <span
-          aria-current="page"
-          className="font-semibold text-[#454B56]"
-        >
+        <span aria-current="page" className="font-semibold text-[#454B56]">
           {brand.name}
         </span>
       </nav>
@@ -496,6 +370,7 @@ async function BrandDetailContent({ params }: PageProps) {
               alt=""
               className="h-full w-full object-cover"
             />
+
             <div className="absolute inset-0 bg-gradient-to-t from-black/35 to-transparent" />
           </div>
         ) : null}
@@ -545,7 +420,7 @@ async function BrandDetailContent({ params }: PageProps) {
                     rel="noreferrer"
                     className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#FF5A36] hover:underline"
                   >
-                    <ExternalLink size={13} />
+                    <ExternalLink size={13} aria-hidden="true" />
                     Site web
                   </a>
                 ) : null}
@@ -555,7 +430,7 @@ async function BrandDetailContent({ params }: PageProps) {
                     href={`mailto:${brand.email}`}
                     className="inline-flex items-center gap-1.5 text-xs text-[#747B87] hover:text-[#FF5A36]"
                   >
-                    <Mail size={13} />
+                    <Mail size={13} aria-hidden="true" />
                     {brand.email}
                   </a>
                 ) : null}
@@ -565,7 +440,7 @@ async function BrandDetailContent({ params }: PageProps) {
                     href={`tel:${brand.phone}`}
                     className="inline-flex items-center gap-1.5 text-xs text-[#747B87] hover:text-[#FF5A36]"
                   >
-                    <Phone size={13} />
+                    <Phone size={13} aria-hidden="true" />
                     {brand.phone}
                   </a>
                 ) : null}
@@ -588,18 +463,14 @@ async function BrandDetailContent({ params }: PageProps) {
                 }}
               />
 
-              <BrandArchiveDialog
-                brandId={brand.id}
-                brandName={brand.name}
-              />
+              <BrandArchiveDialog brandId={brand.id} brandName={brand.name} />
             </div>
           ) : null}
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#EEF0F3] bg-[#FCFCFD] px-5 py-3 sm:px-6">
           <p className="text-[11px] text-[#9299A5]">
-            Créée le{" "}
-            {new Intl.DateTimeFormat("fr-FR").format(brand.createdAt)}
+            Créée le {new Intl.DateTimeFormat("fr-FR").format(brand.createdAt)}
           </p>
 
           <p className="text-[11px] text-[#9299A5]">
@@ -671,7 +542,7 @@ async function BrandDetailContent({ params }: PageProps) {
                 href={item.href}
                 className="inline-flex h-10 items-center gap-2 rounded-lg px-3 text-xs font-semibold text-[#747B87] transition hover:bg-[#FFF0EC] hover:text-[#FF5A36] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF5A36]"
               >
-                <Icon size={15} />
+                <Icon size={15} aria-hidden="true" />
                 {item.label}
               </a>
             );
@@ -689,13 +560,14 @@ async function BrandDetailContent({ params }: PageProps) {
         className="scroll-mt-6 space-y-4"
       >
         <SectionHeading
+          id="brand-overview-title"
           icon={Layers3}
           title="Vue générale"
           description="Identité commerciale et classification."
         />
 
         <div className="grid gap-5 xl:grid-cols-2">
-          <div className="rounded-2xl border border-[#EAECF0] bg-white p-5 shadow-sm">
+          <div className="rounded-2xl border border-[#EAECF0] bg-white p-5">
             <h3 className="text-sm font-bold text-[#20242D]">
               Informations de la marque
             </h3>
@@ -703,14 +575,19 @@ async function BrandDetailContent({ params }: PageProps) {
             <dl className="mt-4 divide-y divide-[#EEF0F3]">
               <InfoRow label="Nom" value={brand.name} />
               <InfoRow label="Slug" value={brand.slug} />
-              <InfoRow label="Statut" value={BRAND_STATUS[brand.status].label} />
+
+              <InfoRow
+                label="Statut"
+                value={BRAND_STATUS[brand.status].label}
+              />
+
               <InfoRow label="Site web" value={brand.website} />
               <InfoRow label="Téléphone" value={brand.phone} />
               <InfoRow label="Courriel" value={brand.email} />
             </dl>
           </div>
 
-          <div className="rounded-2xl border border-[#EAECF0] bg-white p-5 shadow-sm">
+          <div className="rounded-2xl border border-[#EAECF0] bg-white p-5">
             <h3 className="text-sm font-bold text-[#20242D]">
               Tags culinaires
             </h3>
@@ -722,7 +599,7 @@ async function BrandDetailContent({ params }: PageProps) {
                     key={cuisineTag.id}
                     className="inline-flex items-center gap-2 rounded-full bg-[#FFF0EC] px-3 py-1.5 text-xs font-semibold text-[#C94B31]"
                   >
-                    <Tag size={12} />
+                    <Tag size={12} aria-hidden="true" />
                     {cuisineTag.name}
                   </span>
                 ))}
@@ -744,6 +621,7 @@ async function BrandDetailContent({ params }: PageProps) {
         className="scroll-mt-6 space-y-4"
       >
         <SectionHeading
+          id="brand-recipes-title"
           icon={BookOpen}
           title="Recettes"
           description="Fiches techniques rattachées à cette marque."
@@ -758,12 +636,24 @@ async function BrandDetailContent({ params }: PageProps) {
             <table className="w-full text-sm">
               <thead className="border-b border-[#EEF0F3] bg-[#FAFAFB] text-left text-[10px] uppercase tracking-wide text-[#9299A5]">
                 <tr>
-                  <th scope="col" className="px-4 py-3">Recette</th>
-                  <th scope="col" className="px-4 py-3">Statut</th>
-                  <th scope="col" className="px-4 py-3">Coût</th>
-                  <th scope="col" className="px-4 py-3 text-right">Fiche</th>
+                  <th scope="col" className="px-4 py-3">
+                    Recette
+                  </th>
+
+                  <th scope="col" className="px-4 py-3">
+                    Statut
+                  </th>
+
+                  <th scope="col" className="px-4 py-3">
+                    Coût
+                  </th>
+
+                  <th scope="col" className="px-4 py-3 text-right">
+                    Fiche
+                  </th>
                 </tr>
               </thead>
+
               <tbody className="divide-y divide-[#EEF0F3]">
                 {brand.recipes.map((recipe) => (
                   <tr key={recipe.id} className="hover:bg-[#FAFAFB]">
@@ -771,32 +661,35 @@ async function BrandDetailContent({ params }: PageProps) {
                       <p className="font-semibold text-[#303743]">
                         {recipe.title}
                       </p>
+
                       <p className="mt-0.5 text-[11px] text-[#9299A5]">
                         {recipe.recipeSlug}
                       </p>
                     </td>
+
                     <td className="px-4 py-3">
                       <span className="text-xs text-[#596273]">
                         {RECIPE_STATUS[recipe.status]}
                       </span>
                     </td>
+
                     <td className="px-4 py-3">
                       {recipe.costStale ? (
                         <span className="text-xs font-semibold text-amber-700">
                           À recalculer
                         </span>
                       ) : (
-                        <span className="text-xs text-emerald-700">
-                          À jour
-                        </span>
+                        <span className="text-xs text-emerald-700">À jour</span>
                       )}
                     </td>
+
                     <td className="px-4 py-3 text-right">
                       <Link
                         href={`/store/${workspaceSlug}/recipes/${recipe.recipeSlug}`}
                         className="inline-flex items-center gap-1 text-xs font-semibold text-[#FF5A36] hover:underline"
                       >
-                        Ouvrir <ArrowUpRight size={13} />
+                        Ouvrir
+                        <ArrowUpRight size={13} aria-hidden="true" />
                       </Link>
                     </td>
                   </tr>
@@ -817,6 +710,7 @@ async function BrandDetailContent({ params }: PageProps) {
         className="scroll-mt-6 space-y-4"
       >
         <SectionHeading
+          id="brand-menus-title"
           icon={NotebookTabs}
           title="Menus"
           description="Cartes commerciales appartenant à cette marque."
@@ -831,7 +725,7 @@ async function BrandDetailContent({ params }: PageProps) {
             {brand.menus.map((menu) => (
               <Link
                 key={menu.id}
-                href={`/store/${workspaceSlug}/menus/${menu.MenuSlug}`}
+                href={`/store/${workspaceSlug}/menus/${menu.menuSlug}`}
                 className="group rounded-2xl border border-[#EAECF0] bg-white p-4 shadow-sm transition hover:-translate-y-0.5 hover:border-[#FFD1C5] hover:shadow-md"
               >
                 <div className="flex items-start justify-between gap-3">
@@ -839,6 +733,7 @@ async function BrandDetailContent({ params }: PageProps) {
                     <p className="truncate text-sm font-bold text-[#20242D] group-hover:text-[#FF5A36]">
                       {menu.name}
                     </p>
+
                     <p className="mt-1 text-[11px] text-[#9299A5]">
                       {menu.sections.length} section
                       {menu.sections.length > 1 ? "s" : ""}
@@ -847,6 +742,7 @@ async function BrandDetailContent({ params }: PageProps) {
 
                   <ArrowUpRight
                     size={16}
+                    aria-hidden="true"
                     className="shrink-0 text-[#9299A5] group-hover:text-[#FF5A36]"
                   />
                 </div>
@@ -859,6 +755,7 @@ async function BrandDetailContent({ params }: PageProps) {
                     )}{" "}
                     article(s)
                   </span>
+
                   <span className="rounded-full bg-[#F6F7F9] px-2.5 py-1 text-[10px] font-semibold text-[#596273]">
                     {MENU_STATUS[menu.status]}
                   </span>
@@ -879,6 +776,7 @@ async function BrandDetailContent({ params }: PageProps) {
         className="scroll-mt-6 space-y-4"
       >
         <SectionHeading
+          id="brand-sites-title"
           icon={MapPin}
           title="Établissements"
           description="Sites physiques associés à cette marque."
@@ -898,12 +796,14 @@ async function BrandDetailContent({ params }: PageProps) {
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex min-w-0 items-center gap-3">
                     <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#EEF6FF] text-sky-600">
-                      <Building2 size={18} />
+                      <Building2 size={18} aria-hidden="true" />
                     </div>
+
                     <div className="min-w-0">
                       <p className="truncate text-sm font-bold text-[#20242D]">
                         {site.name}
                       </p>
+
                       <p className="text-[11px] text-[#9299A5]">
                         {site.city ?? "Ville non renseignée"}
                       </p>
@@ -922,8 +822,16 @@ async function BrandDetailContent({ params }: PageProps) {
                     {SITE_STATUS[site.status]}
                   </span>
 
-                  <span className={`text-xs font-semibold ${site.acceptingOrders ? "text-emerald-700" : "text-amber-700"}`}>
-                    {site.acceptingOrders ? "Commandes activées" : "Commandes en pause"}
+                  <span
+                    className={`text-xs font-semibold ${
+                      site.acceptingOrders
+                        ? "text-emerald-700"
+                        : "text-amber-700"
+                    }`}
+                  >
+                    {site.acceptingOrders
+                      ? "Commandes activées"
+                      : "Commandes en pause"}
                   </span>
                 </div>
               </div>
@@ -942,6 +850,7 @@ async function BrandDetailContent({ params }: PageProps) {
         className="scroll-mt-6 space-y-4"
       >
         <SectionHeading
+          id="brand-teams-title"
           icon={Users}
           title="Équipes"
           description="Équipes associées à cette marque."
@@ -962,10 +871,12 @@ async function BrandDetailContent({ params }: PageProps) {
                   <p className="text-sm font-bold text-[#20242D]">
                     {team.name}
                   </p>
+
                   <span className="rounded-full bg-[#F6F7F9] px-2 py-1 text-[10px] font-semibold text-[#596273]">
                     {TEAM_STATUS[team.status]}
                   </span>
                 </div>
+
                 <p className="mt-2 text-xs text-[#9299A5]">
                   {team._count.members} membre
                   {team._count.members > 1 ? "s" : ""}
@@ -986,6 +897,7 @@ async function BrandDetailContent({ params }: PageProps) {
         className="scroll-mt-6 space-y-4"
       >
         <SectionHeading
+          id="brand-gallery-title"
           icon={Images}
           title="Galerie"
           description="Médias associés à la marque."
@@ -1011,10 +923,12 @@ async function BrandDetailContent({ params }: PageProps) {
                     />
                   ))}
                 </div>
+
                 <div className="p-4">
                   <p className="text-sm font-bold text-[#20242D]">
                     {gallery.name ?? "Galerie sans nom"}
                   </p>
+
                   {gallery.description ? (
                     <p className="mt-1 line-clamp-2 text-xs text-[#9299A5]">
                       {gallery.description}
@@ -1036,7 +950,7 @@ async function BrandDetailContent({ params }: PageProps) {
           href={`/store/${workspaceSlug}/brands`}
           className="inline-flex items-center gap-2 text-xs font-semibold text-[#747B87] hover:text-[#FF5A36]"
         >
-          <ArrowLeft size={14} />
+          <ArrowLeft size={14} aria-hidden="true" />
           Retour aux marques
         </Link>
 
@@ -1055,10 +969,8 @@ async function BrandDetailContent({ params }: PageProps) {
 }
 
 /* ------------------------------------------------------------------ */
-/* Small reusable components                                          */
+/* Stat card                                                          */
 /* ------------------------------------------------------------------ */
-
-import type { LucideIcon } from "lucide-react";
 
 function StatCard({
   icon: Icon,
@@ -1082,10 +994,14 @@ function StatCard({
     <div className="rounded-2xl border border-[#EAECF0] bg-white p-4 shadow-sm">
       <div className="flex items-center justify-between gap-2">
         <p className="text-xs font-semibold text-[#747B87]">{label}</p>
-        <span className={`flex size-9 items-center justify-center rounded-xl ${accents[accent]}`}>
-          <Icon size={18} />
+
+        <span
+          className={`flex size-9 items-center justify-center rounded-xl ${accents[accent]}`}
+        >
+          <Icon size={18} aria-hidden="true" />
         </span>
       </div>
+
       <p className="mt-3 text-2xl font-extrabold tabular-nums text-[#20242D]">
         {value.toLocaleString("fr-FR")}
       </p>
@@ -1093,13 +1009,19 @@ function StatCard({
   );
 }
 
+/* ------------------------------------------------------------------ */
+/* Section heading                                                    */
+/* ------------------------------------------------------------------ */
+
 function SectionHeading({
+  id,
   icon: Icon,
   title,
   description,
   href,
   linkLabel,
 }: {
+  readonly id: string;
   readonly icon: LucideIcon;
   readonly title: string;
   readonly description: string;
@@ -1110,15 +1032,15 @@ function SectionHeading({
     <div className="flex flex-wrap items-end justify-between gap-3">
       <div className="flex items-start gap-3">
         <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#FFF0EC] text-[#FF5A36]">
-          <Icon size={19} />
+          <Icon size={19} aria-hidden="true" />
         </div>
+
         <div>
-          <h2 className="text-base font-extrabold text-[#20242D]">
+          <h2 id={id} className="text-base font-extrabold text-[#20242D]">
             {title}
           </h2>
-          <p className="mt-1 text-xs text-[#9299A5]">
-            {description}
-          </p>
+
+          <p className="mt-1 text-xs text-[#9299A5]">{description}</p>
         </div>
       </div>
 
@@ -1128,12 +1050,16 @@ function SectionHeading({
           className="inline-flex items-center gap-1 text-xs font-bold text-[#FF5A36] hover:underline"
         >
           {linkLabel}
-          <ArrowRight size={14} />
+          <ArrowRight size={14} aria-hidden="true" />
         </Link>
       ) : null}
     </div>
   );
 }
+
+/* ------------------------------------------------------------------ */
+/* Information row                                                    */
+/* ------------------------------------------------------------------ */
 
 function InfoRow({
   label,
@@ -1145,12 +1071,17 @@ function InfoRow({
   return (
     <div className="flex items-start justify-between gap-4 py-3">
       <dt className="text-xs text-[#9299A5]">{label}</dt>
+
       <dd className="max-w-[65%] break-words text-right text-xs font-semibold text-[#454B56]">
         {value || "Non renseigné"}
       </dd>
     </div>
   );
 }
+
+/* ------------------------------------------------------------------ */
+/* Empty inline                                                      */
+/* ------------------------------------------------------------------ */
 
 function EmptyInline({ message }: { readonly message: string }) {
   return (
@@ -1160,6 +1091,10 @@ function EmptyInline({ message }: { readonly message: string }) {
   );
 }
 
+/* ------------------------------------------------------------------ */
+/* Empty section                                                      */
+/* ------------------------------------------------------------------ */
+
 function EmptySection({ message }: { readonly message: string }) {
   return (
     <div className="rounded-2xl border border-dashed border-[#DDE1E7] bg-white px-6 py-10 text-center">
@@ -1168,17 +1103,25 @@ function EmptySection({ message }: { readonly message: string }) {
   );
 }
 
+/* ------------------------------------------------------------------ */
+/* Loading skeleton                                                   */
+/* ------------------------------------------------------------------ */
+
 function BrandDetailSkeleton() {
   return (
     <div className="animate-pulse space-y-6">
       <div className="h-4 w-48 rounded bg-[#E9EBEF]" />
+
       <div className="h-48 rounded-2xl bg-[#E9EBEF]" />
+
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-        {Array.from({ length: 4 }).map((_, index) => (
+        {Array.from({ length: 4 }, (_, index) => (
           <div key={index} className="h-24 rounded-2xl bg-[#E9EBEF]" />
         ))}
       </div>
+
       <div className="h-16 rounded-xl bg-[#E9EBEF]" />
+
       <div className="h-64 rounded-2xl bg-[#E9EBEF]" />
     </div>
   );

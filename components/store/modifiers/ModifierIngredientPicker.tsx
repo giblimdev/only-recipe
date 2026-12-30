@@ -39,7 +39,11 @@ scriptChecked :  ✘false
 
 "use client";
 
-import { inputClass, labelClass, selectClass } from "@/components/ui/field";
+import {
+  inputClass,
+  labelClass,
+  selectClass,
+} from "@/components/ui/form-field-styles";
 
 export type IngredientOption = {
   readonly id: string;

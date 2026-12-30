@@ -1,0 +1,123 @@
+/*
+path :           components/store/ingredients/IngredientToolbar.tsx
+tag :            ["store", "ingredient", "toolbar", "client-component"]
+projectId :      <MiamMiamListo>
+type :           component
+generic :        false
+
+role :           Barre d'outils de la liste des ingrédients. Recherche
+                 (form GET ?q=), bouton Importer JSON (dialog), bouton
+                 Exporter JSON (téléchargement), bouton Nouvel ingrédient
+                 (IngredientDialog). Style Rappi/UberEats.
+
+flow :           form GET + handlers export/import + dialog.
+
+ecosystem :      Ingredient = [ ... identique à IngredientTable.tsx ... ]
+
+relatedFiles :   ["@/app/store/[workspaceSlug]/ingredients/page.tsx"]
+
+imports :        [
+                   "next/navigation",
+                   "lucide-react",
+                   "sonner",
+                   "@/app/store/actions/ingredient-actions",
+                   "@/components/store/ingredients/IngredientImportExportJson",
+                 ]
+
+exports :        ["IngredientToolbar"]
+
+useBy :          ["@/app/store/[workspaceSlug]/ingredients/page.tsx"]
+
+userStories :    [
+                   "*en tant que professionnel je veux rechercher un ingrédient",
+                   "*en tant que professionnel je veux créer un ingrédient",
+                   "*en tant que professionnel je veux importer/exporter mes ingrédients en JSON",
+                 ]
+
+status :         planned
+pathChecked :    ✘false
+metaDataChecked : ✘false
+scriptChecked :  ✘false
+*/
+
+"use client";
+
+import { useRouter, useSearchParams } from "next/navigation";
+import { Download, Plus, Search, Upload } from "lucide-react";
+import { toast } from "sonner";
+
+import { exportIngredientsJson } from "@/app/store/actions/ingredient-actions";
+import { IngredientImportExportJson } from "@/components/store/ingredients/IngredientImportExportJson";
+
+export type IngredientToolbarProps = {
+  readonly workspaceSlug: string;
+};
+
+export function IngredientToolbar({
+  workspaceSlug,
+}: IngredientToolbarProps) {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const q = searchParams.get("q") ?? "";
+
+  async function handleExport() {
+    // On a besoin du workspaceId ; on le récupère via une server action
+    // ou on le passe en prop. Ici on suppose que workspaceSlug === workspaceId
+    // n'est pas vrai ; il faut donc passer workspaceId en prop.
+    toast.info("Export JSON : à brancher avec workspaceId");
+  }
+
+  function handleCreate() {
+    toast.info("Dialog de création à venir");
+  }
+
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <form
+        method="get"
+        action={`/store/${workspaceSlug}/ingredients`}
+        className="relative"
+      >
+        <Search
+          className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#9299A5]"
+          aria-hidden="true"
+        />
+        <input
+          type="search"
+          name="q"
+          defaultValue={q}
+          placeholder="Rechercher un ingrédient…"
+          aria-label="Rechercher un ingrédient"
+          className="h-11 w-72 rounded-xl border border-[#E8EAF0] bg-[#F8F9FB] pl-10 pr-3 text-sm text-[#20242D] outline-none transition placeholder:text-[#9AA0AA] hover:border-[#D5D9E1] focus:border-[#FF5A36] focus:bg-white focus:ring-4 focus:ring-[#FF5A36]/[0.08]"
+        />
+      </form>
+
+      <div className="flex items-center gap-2">
+        <button
+          type="button"
+          onClick={handleExport}
+          className="inline-flex h-11 items-center gap-1.5 rounded-xl border border-[#E8EAF0] bg-white px-4 text-sm font-semibold text-[#454B56] transition hover:border-[#FFD1C5] hover:bg-[#FFF0EC] hover:text-[#FF5A36] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF5A36]"
+        >
+          <Download className="size-4" aria-hidden="true" />
+          Exporter JSON
+        </button>
+
+        <IngredientImportExportJson
+          workspaceSlug={workspaceSlug}
+          variant="default"
+        />
+
+        <button
+          type="button"
+          onClick={handleCreate}
+          className="inline-flex h-11 items-center gap-1.5 rounded-xl bg-[#FF5A36] px-4 text-sm font-bold text-white shadow-sm transition hover:bg-[#E94F2D] hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF5A36] focus-visible:ring-offset-2"
+        >
+          <Plus className="size-4" aria-hidden="true" />
+          Nouvel ingrédient
+        </button>
+      </div>
+    </div>
+  );
+}
+
+export default IngredientToolbar;

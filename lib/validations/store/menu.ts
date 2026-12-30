@@ -6,8 +6,8 @@ type :           helper
 generic :        false
 
 role :           Schémas Zod menu, section, item, site override, reorder,
-                 duplicate. Champ `MenuSlug` (PascalCase) aligné sur
-                 schema.prisma (Menu.MenuSlug @unique global).
+                 duplicate. Champ `menuSlug` (camelCase) aligné sur
+                 schema.prisma (Menu.menuSlug @unique global).
 
 flow :           menuCreateSchema → createMenu.
                  menuUpdateSchema → updateMenu.
@@ -57,11 +57,7 @@ import { z } from "zod";
 /* ------------------------------------------------------------------ */
 
 const menuStatusEnum = z.enum(["ACTIVE", "INACTIVE", "ARCHIVED"]);
-const menuItemStatusEnum = z.enum([
-  "AVAILABLE",
-  "UNAVAILABLE",
-  "ARCHIVED",
-]);
+const menuItemStatusEnum = z.enum(["AVAILABLE", "UNAVAILABLE", "ARCHIVED"]);
 
 /* ------------------------------------------------------------------ */
 /* Menu — création                                                     */
@@ -71,8 +67,8 @@ export const menuCreateSchema = z.object({
   workspaceId: z.string().cuid(),
   brandId: z.string().cuid(),
   name: z.string().min(1).max(200),
-  /** Aligné sur Menu.MenuSlug @unique (global) */
-  MenuSlug: z.string().min(1).max(120),
+  /** Aligné sur Menu.menuSlug @unique (global) */
+  menuSlug: z.string().min(1).max(120),
   description: z.string().max(2000).optional(),
   status: menuStatusEnum.default("ACTIVE"),
   validFrom: z.coerce.date().nullable().optional(),
@@ -89,7 +85,7 @@ export type MenuCreateInput = z.infer<typeof menuCreateSchema>;
 export const menuUpdateSchema = z.object({
   menuId: z.string().cuid(),
   name: z.string().min(1).max(200).optional(),
-  MenuSlug: z.string().min(1).max(120).optional(),
+  menuSlug: z.string().min(1).max(120).optional(),
   description: z.string().max(2000).nullable().optional(),
   status: menuStatusEnum.optional(),
   validFrom: z.coerce.date().nullable().optional(),
@@ -112,9 +108,7 @@ export const menuSectionUpsertSchema = z.object({
   isActive: z.boolean().default(true),
 });
 
-export type MenuSectionUpsertInput = z.infer<
-  typeof menuSectionUpsertSchema
->;
+export type MenuSectionUpsertInput = z.infer<typeof menuSectionUpsertSchema>;
 
 /* ------------------------------------------------------------------ */
 /* MenuItem — upsert                                                   */
@@ -153,9 +147,7 @@ export const siteMenuItemUpsertSchema = z.object({
   unavailableUntil: z.coerce.date().nullable().optional(),
 });
 
-export type SiteMenuItemUpsertInput = z.infer<
-  typeof siteMenuItemUpsertSchema
->;
+export type SiteMenuItemUpsertInput = z.infer<typeof siteMenuItemUpsertSchema>;
 
 /* ------------------------------------------------------------------ */
 /* Reorder sections / items                                            */
@@ -169,13 +161,10 @@ export const menuReorderSchema = z
     /** Required quand type = "items" : la section parente. */
     sectionId: z.string().cuid().optional(),
   })
-  .refine(
-    (data) => data.type !== "items" || Boolean(data.sectionId),
-    {
-      message: "sectionId requis pour reorder des items",
-      path: ["sectionId"],
-    },
-  );
+  .refine((data) => data.type !== "items" || Boolean(data.sectionId), {
+    message: "sectionId requis pour reorder des items",
+    path: ["sectionId"],
+  });
 
 export type MenuReorderInput = z.infer<typeof menuReorderSchema>;
 

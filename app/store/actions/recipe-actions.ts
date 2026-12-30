@@ -192,9 +192,11 @@ async function requireSession(): Promise<AuthSession> {
   };
 }
 
-function handleError(
-  error: unknown,
-): { ok: false; error: string; code?: string } {
+function handleError(error: unknown): {
+  ok: false;
+  error: string;
+  code?: string;
+} {
   if (error instanceof z.ZodError) {
     return {
       ok: false,
@@ -248,7 +250,7 @@ export async function createRecipe(
       };
     }
 
-    const recipeSlug = await generateRecipeSlug(data.title);
+    const recipeSlug = await generateRecipeSlug(data.workspaceId, data.title);
 
     const recipe = await prisma.recipe.create({
       data: {
@@ -374,7 +376,7 @@ export async function duplicateRecipe(
     }
 
     const newTitle = data.newTitle ?? `${original.title} (copie)`;
-    const newSlug = await generateRecipeSlug(newTitle);
+    const newSlug = await generateRecipeSlug(original.workspaceId, newTitle);
 
     const duplicated = await prisma.$transaction(async (tx) => {
       const created = await tx.recipe.create({
@@ -459,13 +461,9 @@ export async function duplicateRecipe(
 /* archiveRecipe                                                       */
 /* ------------------------------------------------------------------ */
 
-export async function archiveRecipe(
-  input: unknown,
-): Promise<ActionResult> {
+export async function archiveRecipe(input: unknown): Promise<ActionResult> {
   try {
-    const data = z
-      .object({ recipeId: z.string().cuid() })
-      .parse(input);
+    const data = z.object({ recipeId: z.string().cuid() }).parse(input);
     const session = await requireSession();
 
     await assertMemberCanAccessRecipe(session, data.recipeId, "write");
@@ -489,9 +487,7 @@ export async function archiveRecipe(
 /* publishRecipe                                                       */
 /* ------------------------------------------------------------------ */
 
-export async function publishRecipe(
-  input: unknown,
-): Promise<ActionResult> {
+export async function publishRecipe(input: unknown): Promise<ActionResult> {
   try {
     const data = recipePublishSchema.parse(input);
     const session = await requireSession();
@@ -517,7 +513,10 @@ export async function publishRecipe(
         code: "ORPHAN_LINES",
       };
     }
-    if (recipe.ingredients.length === 0 && recipe.childComponents.length === 0) {
+    if (
+      recipe.ingredients.length === 0 &&
+      recipe.childComponents.length === 0
+    ) {
       return {
         ok: false,
         error: "Au moins un ingrédient ou composant requis",
@@ -560,9 +559,7 @@ export async function publishRecipe(
 /* unpublishRecipe                                                     */
 /* ------------------------------------------------------------------ */
 
-export async function unpublishRecipe(
-  input: unknown,
-): Promise<ActionResult> {
+export async function unpublishRecipe(input: unknown): Promise<ActionResult> {
   try {
     const data = recipeUnpublishSchema.parse(input);
     const session = await requireSession();
@@ -740,11 +737,7 @@ export async function upsertRecipeComponent(
     const data = recipeComponentUpsertSchema.parse(input);
     const session = await requireSession();
 
-    await assertMemberCanAccessRecipe(
-      session,
-      data.parentRecipeId,
-      "write",
-    );
+    await assertMemberCanAccessRecipe(session, data.parentRecipeId, "write");
     await assertRecipeInWorkspace(data.childRecipeId, "<unknown>");
 
     await assertNoRecipeCycle(
@@ -834,11 +827,7 @@ export async function removeRecipeComponent(
       .parse(input);
     const session = await requireSession();
 
-    await assertMemberCanAccessRecipe(
-      session,
-      data.parentRecipeId,
-      "write",
-    );
+    await assertMemberCanAccessRecipe(session, data.parentRecipeId, "write");
 
     await prisma.recipeComponent.delete({ where: { id: data.id } });
     await prisma.recipe.update({
@@ -892,10 +881,7 @@ export async function upsertRecipeStep(
           select: { id: true },
         });
 
-    revalidatePath(
-      `/store/[workspaceSlug]/recipes/${data.recipeId}`,
-      "page",
-    );
+    revalidatePath(`/store/[workspaceSlug]/recipes/${data.recipeId}`, "page");
     return { ok: true, data: step };
   } catch (error) {
     return handleError(error);
@@ -906,9 +892,7 @@ export async function upsertRecipeStep(
 /* removeRecipeStep                                                    */
 /* ------------------------------------------------------------------ */
 
-export async function removeRecipeStep(
-  input: unknown,
-): Promise<ActionResult> {
+export async function removeRecipeStep(input: unknown): Promise<ActionResult> {
   try {
     const data = z
       .object({
@@ -969,18 +953,14 @@ export async function reorderRecipeSteps(
 /* recalculateRecipeCost                                               */
 /* ------------------------------------------------------------------ */
 
-export async function recalculateRecipeCost(
-  input: unknown,
-): Promise<
+export async function recalculateRecipeCost(input: unknown): Promise<
   ActionResult<{
     totalCost: number;
     missingCount: number;
   }>
 > {
   try {
-    const data = z
-      .object({ recipeId: z.string().cuid() })
-      .parse(input);
+    const data = z.object({ recipeId: z.string().cuid() }).parse(input);
     const session = await requireSession();
 
     await assertMemberCanAccessRecipe(session, data.recipeId, "write");
@@ -1007,9 +987,7 @@ export async function recalculateRecipeCost(
 /* linkRecipeOutput                                                    */
 /* ------------------------------------------------------------------ */
 
-export async function linkRecipeOutput(
-  input: unknown,
-): Promise<ActionResult> {
+export async function linkRecipeOutput(input: unknown): Promise<ActionResult> {
   try {
     const data = linkRecipeOutputSchema.parse(input);
     const session = await requireSession();
@@ -1132,10 +1110,7 @@ export async function attachRecipeGallery(
       data: { galleries: { connect: { id: data.galleryId } } },
     });
 
-    revalidatePath(
-      `/store/[workspaceSlug]/recipes/[recipeSlug]`,
-      "page",
-    );
+    revalidatePath(`/store/[workspaceSlug]/recipes/[recipeSlug]`, "page");
     return { ok: true };
   } catch (error) {
     return handleError(error);
@@ -1165,10 +1140,7 @@ export async function detachRecipeGallery(
       data: { galleries: { disconnect: { id: data.galleryId } } },
     });
 
-    revalidatePath(
-      `/store/[workspaceSlug]/recipes/[recipeSlug]`,
-      "page",
-    );
+    revalidatePath(`/store/[workspaceSlug]/recipes/[recipeSlug]`, "page");
     return { ok: true };
   } catch (error) {
     return handleError(error);
@@ -1203,10 +1175,7 @@ export async function reorderRecipeGalleryItems(
       ),
     );
 
-    revalidatePath(
-      `/store/[workspaceSlug]/recipes/[recipeSlug]`,
-      "page",
-    );
+    revalidatePath(`/store/[workspaceSlug]/recipes/[recipeSlug]`, "page");
     return { ok: true };
   } catch (error) {
     return handleError(error);

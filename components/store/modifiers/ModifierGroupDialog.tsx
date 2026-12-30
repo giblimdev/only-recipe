@@ -70,7 +70,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { inputClass, labelClass } from "@/components/ui/field";
+import { inputClass, labelClass } from "@/components/ui/form-field-styles";
 import { ModifierRulesEditor } from "@/components/store/modifiers/ModifierRulesEditor";
 
 export type ModifierGroupDialogProps =
@@ -230,11 +230,7 @@ export function ModifierGroupDialog(props: ModifierGroupDialogProps) {
               Annuler
             </Button>
             <Button type="submit" disabled={pending}>
-              {pending
-                ? "Enregistrement…"
-                : isEdit
-                  ? "Enregistrer"
-                  : "Créer"}
+              {pending ? "Enregistrement…" : isEdit ? "Enregistrer" : "Créer"}
             </Button>
           </DialogFooter>
         </form>

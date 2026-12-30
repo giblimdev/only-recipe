@@ -6,14 +6,15 @@ type :           helper
 generic :        true
 
 role :           G8 — Génération de slugs uniques avec suffixe numérique.
-                 generateRecipeSlug(title) : Recipe.recipeSlug est @unique
-                 GLOBAL → vérification globale.
+                 generateRecipeSlug(workspaceId, title) : Recipe.recipeSlug
+                 est scopé au workspace via @@unique([workspaceId, recipeSlug])
+                 → vérification par workspace.
                  generateIngredientSlug(name, workspaceId) : Ingredient.slug
-                 est @unique GLOBAL dans le schéma → vérification globale,
-                 le workspaceId reste dans la signature pour compatibilité.
+                 est scopé au workspace via @@unique([workspaceId, slug])
+                 → vérification par workspace.
 
-flow :           slugify(input) → vérification globale → suffixe -2, -3, …
-                 jusqu'à disponibilité.
+flow :           slugify(input) → vérification (workspaceId + slug) →
+                 suffixe -2, -3, … jusqu'à disponibilité.
 
 ecosystem :      Recipe = [ ... tableau identique à celui de conversion.ts ... ]
 
@@ -54,10 +55,13 @@ export function slugify(input: string): string {
 }
 
 /* ------------------------------------------------------------------ */
-/* Recipe — global unique                                              */
+/* Recipe — unique par workspace                                       */
 /* ------------------------------------------------------------------ */
 
-export async function generateRecipeSlug(title: string): Promise<string> {
+export async function generateRecipeSlug(
+  workspaceId: string,
+  title: string,
+): Promise<string> {
   const base = slugify(title);
 
   let candidate = base;
@@ -65,7 +69,7 @@ export async function generateRecipeSlug(title: string): Promise<string> {
 
   while (true) {
     const existing = await prisma.recipe.findUnique({
-      where: { recipeSlug: candidate },
+      where: { workspaceId_recipeSlug: { workspaceId, recipeSlug: candidate } },
       select: { id: true },
     });
 
@@ -77,12 +81,12 @@ export async function generateRecipeSlug(title: string): Promise<string> {
 }
 
 /* ------------------------------------------------------------------ */
-/* Ingredient — global unique (schema : slug String @unique)           */
+/* Ingredient — unique par workspace                                   */
 /* ------------------------------------------------------------------ */
 
 export async function generateIngredientSlug(
   name: string,
-  _workspaceId: string,
+  workspaceId: string,
 ): Promise<string> {
   const base = slugify(name);
 
@@ -90,9 +94,8 @@ export async function generateIngredientSlug(
   let suffix = 2;
 
   while (true) {
-    // slug est @unique GLOBAL dans le schéma → pas de filtre workspace
-    const existing = await prisma.ingredient.findFirst({
-      where: { slug: candidate },
+    const existing = await prisma.ingredient.findUnique({
+      where: { workspaceId_slug: { workspaceId, slug: candidate } },
       select: { id: true },
     });
 

@@ -6,9 +6,11 @@ type :           helper
 generic :        false
 
 role :           listMenus, getMenuBySlug, getMenuDetail. Champ
-                 `MenuSlug` (PascalCase) aligné sur schema.prisma.
+                 `menuSlug` (camelCase) scopé au workspace via
+                 @@unique([workspaceId, menuSlug]).
 
-flow :           getMenuBySlug → findUnique where MenuSlug (global unique).
+flow :           getMenuBySlug → findUnique where workspaceId_menuSlug
+                 (clé composée workspaceId + menuSlug).
 
 ecosystem :      Menu = [ ... tableau identique à celui de menu-actions.ts ... ]
 
@@ -48,10 +50,10 @@ export async function listMenus(workspaceId: string, brandId?: string) {
   });
 }
 
-export async function getMenuBySlug(menuSlug: string) {
-  // MenuSlug @unique global
+export async function getMenuBySlug(workspaceId: string, menuSlug: string) {
+  // menuSlug @unique par workspace (clé composée workspaceId_menuSlug)
   return prisma.menu.findUnique({
-    where: { MenuSlug: menuSlug },
+    where: { workspaceId_menuSlug: { workspaceId, menuSlug } },
     include: {
       brand: { select: { id: true, name: true, slug: true } },
       sections: {

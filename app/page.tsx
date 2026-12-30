@@ -94,8 +94,8 @@ export default function Home() {
             <Link href="/store" className="hover:text-orange-500">
               Store
             </Link>
-            <Link href="/categories" className="hover:text-orange-500">
-              Catégories
+            <Link href="/admin" className="hover:text-orange-500">
+              Admin
             </Link>
             <Link href="/about" className="hover:text-orange-500">
               À propos

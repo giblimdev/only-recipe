@@ -7,14 +7,16 @@ generic :        false
 
 role :           Éditeur de menu. Server Component. Résout workspace +
                  session + membership, charge le menu via getMenuBySlug
-                 (MenuSlug @unique global). Rend MenuHeader + MenuTabs
-                 (Éditeur / Paramètres / Aperçu client / Affectation sites). 
-                 notFound() si le menu est hors tenant.
+                 (menuSlug scopé au workspace via
+                 @@unique([workspaceId, menuSlug])). Rend MenuHeader +
+                 MenuTabs (Éditeur / Paramètres / Aperçu client /
+                 Affectation sites). notFound() si le menu est hors tenant.
 
-flow :           GET /store/[ws]/menus/[slug]?tab=editor → page sync → 
+flow :           GET /store/[ws]/menus/[slug]?tab=editor → page sync →
                  MenuDetailContent async → getWorkspaceBySlug →
-                 getSession → assertMembershipActive → getMenuBySlug →
-                 if null notFound → rendu.
+                 getSession → assertMembershipActive →
+                 getMenuBySlug(workspace.id, menuSlug) → if null notFound
+                 → rendu.
 
 ecosystem :      Menu = [ ... tableau identique à menus/page.tsx ... ]
 
@@ -115,7 +117,7 @@ async function MenuDetailContent({ params, searchParams }: PageProps) {
     throw error;
   }
 
-  const menu = await getMenuBySlug(menuSlug);
+  const menu = await getMenuBySlug(workspace.id, menuSlug);
   if (!menu) notFound();
   if (menu.workspaceId !== workspace.id) notFound();
   if (menu.deletedAt) notFound();

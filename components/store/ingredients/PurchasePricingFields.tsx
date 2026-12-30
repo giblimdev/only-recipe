@@ -81,7 +81,7 @@ import {
   inputClass,
   labelClass,
   selectClass,
-} from "@/components/ui/field";
+} from "@/components/ui/form-field-styles";
 
 export type PurchaseUnitConversion = {
   readonly unit: Unit;

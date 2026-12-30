@@ -38,7 +38,7 @@ scriptChecked :  ✘false
 
 "use client";
 
-import { inputClass, labelClass } from "@/components/ui/field";
+import { inputClass, labelClass } from "@/components/ui/form-field-styles";
 
 export type ModifierRulesEditorProps = {
   readonly minSelect: number;

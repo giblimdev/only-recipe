@@ -862,7 +862,7 @@ model Ingredient {
   workspaceId String
 
   name        String
-  slug        String  @unique
+  slug        String
   description String?
   imageUrl    String?
 
@@ -899,6 +899,7 @@ model Ingredient {
   galleries         Gallery[]
 
   @@unique([workspaceId, name])
+  @@unique([workspaceId, slug])
   @@index([workspaceId, isActive])
   @@index([workspaceId, displayOrder])
   @@map("ingredient")
@@ -988,7 +989,7 @@ model Recipe {
   updatedById String?
 
   title       String
-  recipeSlug  String   @unique
+  recipeSlug  String
   description String?
   imageUrl    String?
   category    String?
@@ -1031,6 +1032,7 @@ model Recipe {
   childComponents  RecipeComponent[]      @relation("ChildRecipe")
   galleries        Gallery[]
 
+  @@unique([workspaceId, recipeSlug])
   @@index([workspaceId, brandId, status])
   @@index([brandId, displayOrder])
   @@index([authorId])
@@ -1114,7 +1116,7 @@ model Menu {
   id          String @id @default(cuid())
   workspaceId String
   brandId     String
-  MenuSlug    String @unique
+  menuSlug    String
 
   name         String
   description  String?
@@ -1131,6 +1133,7 @@ model Menu {
   brand     Brand         @relation(fields: [brandId], references: [id], onDelete: Restrict)
   sections  MenuSection[]
 
+  @@unique([workspaceId, menuSlug])
   @@index([workspaceId, brandId, status])
   @@index([brandId, displayOrder])
   @@map("menu")

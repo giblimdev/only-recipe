@@ -6,19 +6,16 @@ type :           page
 generic :        false
 
 role :           Fiche ingrédient. Server Component. Résout workspace +
-                 session + membership, charge l'ingrédient par slug.
-                 Rend IngredientHeader + tabs (Général / Achat-coût /
-                 Conversions / Catégories / Allergènes / Recettes
-                 utilisatrices / Stock / Préparation produite). 
-
-                 ⚠️ Le schéma actuel déclare `Ingredient.slug String @unique`
-                 (global). L'URL [ingredientSlug] est donc résolvable
-                 directement ; le workspace sert à l'autorisation.
+                 session + membership, charge l'ingrédient par slug
+                 (workspaceId_slug, @@unique([workspaceId, slug])).
+                 Rend header + tabs (Général / Achat-coût / Conversions /
+                 Catégories / Allergènes / Recettes utilisatrices / Stock /
+                 Préparation produite). Style Rappi/UberEats.
 
 flow :           GET /store/[ws]/ingredients/[slug]?tab=purchase → page
                  sync → Content async → getWorkspaceBySlug → getSession →
-                 assertMembershipActive → getIngredientBySlug (findFirst
-                 workspaceId+slug) → if null notFound → rendu.
+                 assertMembershipActive → getIngredientBySlug →
+                 getIngredientDetail → rendu.
 
 ecosystem :      Ingredient = [ ... tableau identique à ingredients/page.tsx ... ]
 
@@ -104,7 +101,7 @@ export default function IngredientDetailPage({
   searchParams,
 }: PageProps) {
   return (
-    <main className="mx-auto w-full max-w-7xl space-y-6 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
+    <main className="mx-auto w-full max-w-[1500px] space-y-6 px-3 py-4 sm:px-5 sm:py-6 lg:px-7">
       <Suspense fallback={<IngredientDetailSkeleton />}>
         <IngredientDetailContent params={params} searchParams={searchParams} />
       </Suspense>
@@ -172,42 +169,54 @@ function IngredientTabsView({
   ];
 
   return (
-    <>
-      <header className="space-y-2">
-        <div className="flex flex-wrap items-baseline justify-between gap-3">
-          <h1 className="text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
-            {detail.name}
-          </h1>
+    <div className="space-y-6">
+      <header className="overflow-hidden rounded-2xl border border-[#EAECF0] bg-white shadow-sm">
+        <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-start sm:justify-between sm:p-6">
+          <div className="flex min-w-0 items-start gap-4">
+            <div className="flex size-14 shrink-0 items-center justify-center rounded-2xl bg-[#FFF0EC] text-xl font-extrabold text-[#FF5A36] ring-1 ring-inset ring-[#FFE0D7]">
+              {detail.name.trim().charAt(0).toUpperCase() || "I"}
+            </div>
+            <div className="min-w-0 space-y-1">
+              <h1 className="min-w-0 truncate text-2xl font-extrabold tracking-tight text-[#20242D] sm:text-3xl">
+                {detail.name}
+              </h1>
+              <p className="truncate text-xs font-medium text-[#9299A5]">
+                /{detail.slug ?? detail.id}
+              </p>
+              {detail.description ? (
+                <p className="max-w-2xl text-sm leading-6 text-[#747B87]">
+                  {detail.description}
+                </p>
+              ) : null}
+            </div>
+          </div>
         </div>
-        {detail.description ? (
-          <p className="max-w-2xl text-sm text-muted-foreground">
-            {detail.description}
-          </p>
-        ) : null}
       </header>
 
       <nav
         aria-label="Onglets de la fiche ingrédient"
-        className="flex flex-wrap gap-2 border-b border-border/60 pb-2"
+        className="overflow-x-auto rounded-xl border border-[#EAECF0] bg-white p-2 shadow-sm"
       >
-        {tabs.map((t) => {
-          const active = t.id === tab;
-          return (
-            <a
-              key={t.id}
-              href={`/store/${workspaceSlug}/ingredients/${detail.slug ?? detail.id}?tab=${t.id}`}
-              aria-current={active ? "page" : undefined}
-              className={[
-                "inline-flex h-9 items-center rounded-lg px-3 text-sm font-medium transition",
-                active
-                  ? "bg-primary text-primary-foreground"
-                  : "text-muted-foreground hover:bg-accent hover:text-foreground",
-              ].join(" ")}
-            >
-              {t.label}
-            </a>
-          );
-        })}
+        <div className="flex min-w-max items-center gap-1">
+          {tabs.map((t) => {
+            const active = t.id === tab;
+            return (
+              <a
+                key={t.id}
+                href={`/store/${workspaceSlug}/ingredients/${detail.slug ?? detail.id}?tab=${t.id}`}
+                aria-current={active ? "page" : undefined}
+                className={[
+                  "inline-flex h-10 items-center rounded-lg px-3 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF5A36]",
+                  active
+                    ? "bg-[#FFF0EC] text-[#FF5A36]"
+                    : "text-[#747B87] hover:bg-[#FFF0EC] hover:text-[#FF5A36]",
+                ].join(" ")}
+              >
+                {t.label}
+              </a>
+            );
+          })}
+        </div>
       </nav>
 
       <section className="min-w-0">
@@ -259,7 +268,7 @@ function IngredientTabsView({
           />
         ) : null}
       </section>
-    </>
+    </div>
   );
 }
 
@@ -270,28 +279,36 @@ function OverviewTab({
 }) {
   return (
     <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-      <div className="rounded-xl border border-border/60 bg-card p-4">
-        <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+      <div className="rounded-2xl border border-[#EAECF0] bg-white p-5 shadow-sm">
+        <dt className="text-[10px] font-bold uppercase tracking-[0.15em] text-[#9299A5]">
           Unité par défaut
         </dt>
-        <dd className="mt-1 text-base font-semibold text-foreground">
+        <dd className="mt-2 text-lg font-extrabold text-[#20242D]">
           {detail.defaultUnit}
         </dd>
       </div>
-      <div className="rounded-xl border border-border/60 bg-card p-4">
-        <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+      <div className="rounded-2xl border border-[#EAECF0] bg-white p-5 shadow-sm">
+        <dt className="text-[10px] font-bold uppercase tracking-[0.15em] text-[#9299A5]">
           Prix unitaire
         </dt>
-        <dd className="mt-1 text-base font-semibold text-foreground">
+        <dd className="mt-2 text-lg font-extrabold text-[#20242D]">
           {Number(detail.unitPrice).toFixed(2)} €
         </dd>
       </div>
-      <div className="rounded-xl border border-border/60 bg-card p-4">
-        <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+      <div className="rounded-2xl border border-[#EAECF0] bg-white p-5 shadow-sm">
+        <dt className="text-[10px] font-bold uppercase tracking-[0.15em] text-[#9299A5]">
           Statut
         </dt>
-        <dd className="mt-1 text-base font-semibold text-foreground">
-          {detail.isActive ? "Actif" : "Inactif"}
+        <dd className="mt-2">
+          <span
+            className={`inline-flex rounded-full px-3 py-1 text-[10px] font-bold ring-1 ring-inset ${
+              detail.isActive
+                ? "bg-emerald-50 text-emerald-700 ring-emerald-200"
+                : "bg-slate-100 text-slate-700 ring-slate-200"
+            }`}
+          >
+            {detail.isActive ? "Actif" : "Inactif"}
+          </span>
         </dd>
       </div>
     </dl>
@@ -300,28 +317,25 @@ function OverviewTab({
 
 function PlaceholderTab({ title, detail }: { title: string; detail: string }) {
   return (
-    <div className="rounded-2xl border border-border/60 bg-card p-6">
-      <h2 className="text-base font-semibold text-foreground">{title}</h2>
-      <p className="mt-1 text-sm text-muted-foreground">{detail}</p>
+    <div className="rounded-2xl border border-[#EAECF0] bg-white p-6 shadow-sm">
+      <h2 className="text-base font-extrabold text-[#20242D]">{title}</h2>
+      <p className="mt-1 text-sm text-[#747B87]">{detail}</p>
     </div>
   );
 }
 
 function IngredientDetailSkeleton() {
   return (
-    <div aria-busy="true" className="space-y-6">
-      <div className="space-y-2">
-        <div className="h-9 w-64 animate-pulse rounded-lg bg-muted" />
-        <div className="h-4 w-full max-w-md animate-pulse rounded bg-muted" />
-      </div>
+    <div aria-busy="true" className="animate-pulse space-y-6">
+      <div className="h-28 rounded-2xl bg-[#E9EBEF]" />
 
-      <div className="flex gap-2 border-b border-border/60 pb-2">
+      <div className="flex gap-2">
         {Array.from({ length: 6 }, (_, i) => (
-          <div key={i} className="h-8 w-28 animate-pulse rounded-lg bg-muted" />
+          <div key={i} className="h-10 w-28 rounded-lg bg-[#E9EBEF]" />
         ))}
       </div>
 
-      <div className="h-64 animate-pulse rounded-2xl border border-border/60 bg-muted/40" />
+      <div className="h-64 rounded-2xl bg-[#E9EBEF]" />
     </div>
   );
 }
