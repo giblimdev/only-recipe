@@ -1,0 +1,31 @@
+https://only-recipe.vercel.app/admin expliquer qu'il faut clique pour ouvrir les pages 
+
+https://only-recipe.vercel.app/admin/ingredient-categories/cmyalojy70000jkw0kb2vin6h : 404
+This page could not be found.
+
+
+https://only-recipe.vercel.app/admin/ingredient-categories : falta un bouton para regresar en /home
+
+
+https://only-recipe.vercel.app/store/my-workspace/help no ve el link de la ayurda en la izqerza
+
+
+
+https://only-recipe.vercel.app/store/my-workspace/recipes : Dialog de création à venir
+
+https://only-recipe.vercel.app/store/my-workspace/sites no hay nada
+
+Necesito entender coomo funciona con un ejemplo
+
+https://only-recipe.vercel.app/store/my-workspace ejemplo de funcionamiento o pûesta en  march
+
+https://only-recipe.vercel.app/store/my-workspace explicacion objetivos y funcionalidad
+
+https://only-recipe.vercel.app/store/my-workspace/sites modale , je veux une page new
+
+
+https://only-recipe.vercel.app/store/my-workspace/menus dois CRUD
+
+
+par cours créer une marque. avec ses attributs
+parcours créer une recettes

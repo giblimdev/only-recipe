@@ -6,15 +6,17 @@ type :           page
 generic :        false
 
 role :           Liste des catégories d'ingrédients + éditeur JSON
-                 pré-rempli avec les catégories existantes (globales).
-                 Liens vers création/édition. Suppression depuis la page
-                 d'édition. Lecture des données isolée dans <Suspense>.
+                 repliable pré-rempli avec les catégories existantes
+                 (globales). Liens vers création/édition. Suppression
+                 depuis la page d'édition. BackButton vers /admin.
+                 Lecture des données isolée dans <Suspense>.
 
 flow :           GET /admin/ingredient-categories → shell statique →
                  <Suspense> → CategoriesContent (session + catégories)
                  → table + IngredientCategoryJsonEditor(defaultJson).
 
 ecosystem :      Admin = [
+                   "@/app/admin/page.tsx",
                    "@/app/admin/ingredient-categories/page.tsx",
                    "@/app/admin/ingredient-categories/new/page.tsx",
                    "@/app/admin/ingredient-categories/[categoryId]/page.tsx",
@@ -23,6 +25,7 @@ ecosystem :      Admin = [
 relatedFiles :   [
                    "@/lib/server/store/ingredients/queries.ts",
                    "@/components/admin/ingredient-categories/IngredientCategoryJsonEditor.tsx",
+                   "@/components/ui/BackButton.tsx",
                  ]
 
 imports :        [
@@ -30,6 +33,7 @@ imports :        [
                    "@/lib/auth/session",
                    "@/lib/server/store/ingredients/queries",
                    "@/components/admin/ingredient-categories/IngredientCategoryJsonEditor.tsx",
+                   "@/components/ui/BackButton.tsx",
                  ]
 
 exports :        ["default"]
@@ -52,27 +56,32 @@ import { Plus, Info } from "lucide-react";
 import { getSession } from "@/lib/auth/session";
 import { listAllIngredientCategories } from "@/lib/server/store/ingredients/queries";
 import { IngredientCategoryJsonEditor } from "@/components/admin/ingredient-categories/IngredientCategoryJsonEditor";
+import { BackButton } from "@/components/ui/BackButton";
 
 export default function IngredientCategoriesAdminPage() {
   return (
     <main className="mx-auto w-full max-w-[1200px] space-y-6 px-3 py-4 sm:px-5 sm:py-6 lg:px-7">
-      <header className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <p className="text-[10px] font-bold uppercase tracking-[0.15em] text-[#FF5A36]">
-            Administration
-          </p>
-          <h1 className="mt-1 text-2xl font-extrabold tracking-tight text-[#20242D] sm:text-3xl">
-            Catégories d&apos;ingrédients
-          </h1>
-        </div>
+      <header className="space-y-3">
+        <BackButton href="/admin" label="Retour à l'administration" />
 
-        <Link
-          href="/admin/ingredient-categories/new"
-          className="inline-flex h-11 items-center gap-1.5 rounded-xl bg-[#FF5A36] px-4 text-sm font-bold text-white shadow-sm transition hover:bg-[#E94F2D] hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF5A36] focus-visible:ring-offset-2"
-        >
-          <Plus className="size-4" aria-hidden="true" />
-          Nouvelle catégorie
-        </Link>
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <p className="text-[10px] font-bold uppercase tracking-[0.15em] text-[#FF5A36]">
+              Administration
+            </p>
+            <h1 className="mt-1 text-2xl font-extrabold tracking-tight text-[#20242D] sm:text-3xl">
+              Catégories d&apos;ingrédients
+            </h1>
+          </div>
+
+          <Link
+            href="/admin/ingredient-categories/new"
+            className="inline-flex h-11 items-center gap-1.5 rounded-xl bg-[#FF5A36] px-4 text-sm font-bold text-white shadow-sm transition hover:bg-[#E94F2D] hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF5A36] focus-visible:ring-offset-2"
+          >
+            <Plus className="size-4" aria-hidden="true" />
+            Nouvelle catégorie
+          </Link>
+        </div>
       </header>
 
       <aside
@@ -104,8 +113,6 @@ async function CategoriesContent() {
 
   const categories = await listAllIngredientCategories();
 
-  // JSON pré-rempli avec les catégories globales uniquement
-  // (l'import ne gère que les globales, pas de workspaceId).
   const globalCategories = categories
     .filter((c) => c.workspaceId === null)
     .map((c) => ({
@@ -119,9 +126,7 @@ async function CategoriesContent() {
 
   return (
     <div className="space-y-6">
-      <section className="rounded-2xl border border-[#E8EAF0] bg-white p-4 sm:p-5">
-        <IngredientCategoryJsonEditor defaultJson={defaultJson} />
-      </section>
+      <IngredientCategoryJsonEditor defaultJson={defaultJson} />
 
       {categories.length === 0 ? (
         <section

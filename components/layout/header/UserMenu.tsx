@@ -3,7 +3,7 @@ path :           components/layout/UserMenu.tsx
 tag :            ["layout", "navigation", "user-menu", "avatar", "theme",
                   "logout", "ux", "color", "session", "base-ui",
                   "react-compiler", "sync-external-store"]
-projectId :      <UltimateBaseApp>
+projectId :      <MiamMiamListo>
 type :           component
 generic :        true
 
@@ -24,9 +24,7 @@ role :           Menu utilisateur global du header. Deux états :
                  retourne false côté serveur et true après hydratation,
                  sans cascading render et sans mismatch. La déconnexion
                  appelle authClient.signOut puis redirige vers /. Le
-                 thème provient de @teispace/next-themes (API drop-in
-                 compatible avec next-themes, useTheme() renvoie
-                 { theme, setTheme }).
+                 thème provient de @teispace/next-themes.
 
 flow :           UserMenu() → useSession + useTheme + useIsClient →
                  si isPending ou !isClient → skeleton
@@ -35,30 +33,33 @@ flow :           UserMenu() → useSession + useTheme + useIsClient →
                  Paramètres, Thème (sub), Déconnexion.
 
 ecosystem :      Navigation = [
-                   "@/components/layout/AppHeader.tsx",
-                   "@/components/layout/AppSidebar.tsx",
+                   "@/components/layout/header/Header.tsx",
                    "@/components/layout/UserMenu.tsx",
-                   "@/data/nav.ts",
                  ]
-relatedFiles :   ["@/components/layout/AppHeader.tsx",
-                  "@/lib/auth/auth-client.ts",
-                  "@/modules/rbac/platform-role.ts"]
+
+relatedFiles :   ["@/components/layout/header/Header.tsx",
+                  "@/lib/auth/auth-client.ts"]
+
 imports :        ["react", "next/link", "next/navigation",
                   "@teispace/next-themes", "sonner", "lucide-react",
                   "@/lib/auth/auth-client", "@/components/ui/button",
                   "@/components/ui/avatar", "@/components/ui/dropdown-menu"]
+
 exports :        ["UserMenu"]
-useBy :          ["@/components/layout/AppHeader.tsx"]
+
+useBy :          ["@/components/layout/header/Header.tsx"]
 
 userStories :    ["*en tant que visiteur je veux accéder à la connexion depuis le header",
                   "*en tant qu'utilisateur connecté je veux voir mon avatar et accéder à mon profil",
                   "*en tant qu'utilisateur je veux changer de thème depuis le menu",
                   "*en tant qu'utilisateur je veux me déconnecter en un clic"]
+
 status :         wip
 pathChecked :    ✔true
 metaDataChecked : ✔true
 scriptChecked :  ✔true
 */
+
 "use client";
 
 import * as React from "react";
@@ -125,14 +126,6 @@ function getGradient(seed: string): string {
   return AVATAR_GRADIENTS[hash % AVATAR_GRADIENTS.length];
 }
 
-/**
- * Détecte si on est côté client, SANS setState dans useEffect.
- * useSyncExternalStore retourne false côté serveur et au premier
- * rendu client (getServerSnapshot), puis true après hydratation
- * (getSnapshot). C'est le pattern officiel React pour éviter à la
- * fois le mismatch d'hydratation et l'erreur React Compiler
- * « Calling setState synchronously within an effect ».
- */
 function useIsClient(): boolean {
   return React.useSyncExternalStore(
     () => () => {},
@@ -187,7 +180,7 @@ export function UserMenu() {
     return (
       <div className="flex items-center gap-2" aria-hidden="true">
         <div className="hidden h-8 w-20 animate-pulse rounded-lg bg-muted sm:block" />
-        <div className="size-9 animate-pulse rounded-full bg-muted" />
+        <div className="size-10 animate-pulse rounded-full bg-muted" />
       </div>
     );
   }
@@ -225,17 +218,17 @@ export function UserMenu() {
         render={
           <Button
             variant="ghost"
-            className="h-10 gap-2 rounded-full pr-2 pl-1 hover:bg-accent/50"
+            className="h-12 gap-2 rounded-full pr-2 pl-1 hover:bg-accent/50"
             aria-label="Menu utilisateur"
           />
         }
       >
-        <Avatar size="sm" className="size-8">
+        <Avatar size="lg" className="size-9">
           {user.image ? (
             <AvatarImage src={user.image} alt={displayName} />
           ) : null}
           <AvatarFallback
-            className={`bg-gradient-to-br ${gradient} text-xs font-semibold text-white`}
+            className={`bg-gradient-to-br ${gradient} text-sm font-semibold text-white`}
           >
             {initials}
           </AvatarFallback>
@@ -252,12 +245,12 @@ export function UserMenu() {
       <DropdownMenuContent align="end" className="w-64">
         {/* Identité — div simple, PAS DropdownMenuLabel (Base UI exige un Group) */}
         <div className="flex items-center gap-3 px-2 py-2">
-          <Avatar size="default" className="size-9">
+          <Avatar size="lg" className="size-11">
             {user.image ? (
               <AvatarImage src={user.image} alt={displayName} />
             ) : null}
             <AvatarFallback
-              className={`bg-gradient-to-br ${gradient} text-xs font-semibold text-white`}
+              className={`bg-gradient-to-br ${gradient} text-sm font-semibold text-white`}
             >
               {initials}
             </AvatarFallback>

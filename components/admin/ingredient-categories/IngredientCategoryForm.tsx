@@ -9,9 +9,13 @@ role :           Formulaire de création/édition d'une catégorie
                  d'ingrédient. Mode create → createIngredientCategory.
                  Mode edit → updateIngredientCategory. Après succès :
                  refresh puis replace vers la liste (navigation fiable).
+                 En mode create, le formulaire se réinitialise au montage
+                 pour éviter la persistance du state entre deux
+                 navigations vers /new (Next.js réutilise le composant).
 
 flow :           submit → action → toast → router.refresh() →
                  router.replace(liste).
+                 useEffect([mode]) → reset des champs en create.
 
 ecosystem :      Admin = [
                    "@/app/admin/ingredient-categories/page.tsx",
@@ -47,7 +51,7 @@ scriptChecked :  ✘false
 
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 
@@ -90,6 +94,17 @@ export function IngredientCategoryForm(props: IngredientCategoryFormProps) {
   const [displayOrder, setDisplayOrder] = useState(
     initial?.displayOrder?.toString() ?? "0",
   );
+
+  // Réinitialise le formulaire au montage en mode create.
+  // Next.js réutilise le composant entre deux navigations vers /new,
+  // donc sans ça le state persiste.
+  useEffect(() => {
+    if (props.mode === "create") {
+      setName("");
+      setDescription("");
+      setDisplayOrder("0");
+    }
+  }, [props.mode]);
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();

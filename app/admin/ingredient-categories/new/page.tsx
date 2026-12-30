@@ -18,11 +18,13 @@ ecosystem :      Admin = [
 
 relatedFiles :   [
                    "@/components/admin/ingredient-categories/IngredientCategoryForm.tsx",
+                   "@/components/ui/BackButton.tsx",
                  ]
 
 imports :        [
-                   "react", "next/link",
+                   "react",
                    "@/components/admin/ingredient-categories/IngredientCategoryForm.tsx",
+                   "@/components/ui/BackButton.tsx",
                  ]
 
 exports :        ["default"]
@@ -37,20 +39,17 @@ metaDataChecked : ✘false
 scriptChecked :  ✘false
 */
 
-import Link from "next/link";
-
 import { IngredientCategoryForm } from "@/components/admin/ingredient-categories/IngredientCategoryForm";
+import { BackButton } from "@/components/ui/BackButton";
 
 export default function NewIngredientCategoryPage() {
   return (
     <main className="mx-auto w-full max-w-[900px] space-y-6 px-3 py-4 sm:px-5 sm:py-6 lg:px-7">
-      <header className="space-y-2">
-        <Link
+      <header className="space-y-3">
+        <BackButton
           href="/admin/ingredient-categories"
-          className="text-xs font-medium text-[#9299A5] hover:text-[#FF5A36]"
-        >
-          ← Retour aux catégories
-        </Link>
+          label="Retour aux catégories"
+        />
         <div>
           <p className="text-[10px] font-bold uppercase tracking-[0.15em] text-[#FF5A36]">
             Administration
