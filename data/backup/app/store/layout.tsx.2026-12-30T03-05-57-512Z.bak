@@ -1,0 +1,79 @@
+/*
+path :           app/store/layout.tsx
+tag :            ["store", "layout", "shell", "server-component"]
+projectId :      <MiamMiamListo>
+type :           layout
+generic :        false
+
+role :           Shell global de l'espace professionnel (/store). Topbar
+                 avec logo, lien vers /store, menu utilisateur (avatar,
+                 email, déconnexion). Pas de sidebar : elle vit dans
+                 [workspaceSlug]/layout.tsx car elle dépend du
+                 workspace courant.
+
+flow :           getSession → topbar → children.
+
+ecosystem :      Store = [ ... idem page.tsx ... ]
+relatedFiles :   [
+                   "@/components/store/UserMenu.tsx",
+                   "@/app/store/[workspaceSlug]/layout.tsx",
+                 ]
+imports :        [
+                   "react",
+                   "next/link",
+                   "@/lib/auth/session",
+                   "@/components/store/UserMenu",
+                 ]
+exports :        ["default"]
+useBy :          []
+userStories :    ["*en tant que professionnel je veux une navigation cohérente dans /store"]
+status :         wip
+pathChecked :    ✔true
+metaDataChecked : ✔true
+scriptChecked :  ✔true
+*/
+
+import Link from "next/link";
+
+import { getSession } from "@/lib/auth/session";
+import { UserMenu } from "@/components/layout/header/UserMenu";
+
+export default async function StoreLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  const session = await getSession();
+
+  return (
+    <div className="min-h-screen bg-background">
+      <header className="sticky top-0 z-30 border-b border-border/60 bg-background/80 backdrop-blur">
+        <div className="mx-auto flex h-14 w-full max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+          <Link
+            href="/store"
+            className="flex items-center gap-2 text-sm font-semibold text-foreground hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+          >
+            <span
+              aria-hidden="true"
+              className="inline-flex size-7 items-center justify-center rounded-lg bg-primary text-primary-foreground text-xs font-bold"
+            >
+              M
+            </span>
+            <span className="hidden sm:inline">MiamMiamListo</span>
+            <span className="text-muted-foreground">/</span>
+            <span className="text-muted-foreground">Espace pro</span>
+          </Link>
+
+          {session?.user ? (
+            <UserMenu
+              name={session.user.name ?? null}
+              email={session.user.email ?? ""}
+            />
+          ) : null}
+        </div>
+      </header>
+
+      {children}
+    </div>
+  );
+}

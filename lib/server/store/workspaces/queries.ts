@@ -6,11 +6,15 @@ type :           helper
 generic :        false
 
 role :           getWorkspaceDashboard, listWorkspacesForUser,
-                 getWorkspaceSettings.
+                 getWorkspaceSettings, getWorkspaceBySlug,
+                 getWorkspaceTeamSummary.
 
 flow :           listWorkspacesForUser → JointTableMembership (userId,
                  status ACTIVE) → Workspace (id, name, slug,
                  description, logoUrl, status) + role aplati.
+                 getWorkspaceBySlug → Workspace + settings (pour le hub).
+                 getWorkspaceDashboard → counts (brands, sites, teams,
+                 ingredients, recipes, menus, stocks) scopés workspace.
 
 ecosystem :      Workspace = [ ... même tableau que workspace.ts ... ]
 relatedFiles :   ["@/lib/server/store/workspaces/guards.ts"]
@@ -19,7 +23,10 @@ exports :        [
                    "getWorkspaceDashboard",
                    "listWorkspacesForUser",
                    "getWorkspaceSettings",
+                   "getWorkspaceBySlug",
+                   "getWorkspaceTeamSummary",
                    "WorkspaceForUser",
+                   "WorkspaceBySlug",
                  ]
 useBy :          ["@/app/store/page.tsx", "@/app/store/[workspaceSlug]/page.tsx"]
 userStories :    ["*en tant que professionnel je veux voir mes workspaces"]
@@ -44,6 +51,10 @@ export type WorkspaceForUser = {
   readonly status: WorkspaceStatus;
   readonly role: MembershipRole;
 };
+
+export type WorkspaceBySlug = NonNullable<
+  Awaited<ReturnType<typeof getWorkspaceBySlug>>
+>;
 
 export async function listWorkspacesForUser(
   userId: string,
@@ -75,15 +86,45 @@ export async function getWorkspaceSettings(workspaceId: string) {
   return prisma.workspaceSettings.findUnique({ where: { workspaceId } });
 }
 
-export async function getWorkspaceDashboard(workspaceId: string) {
-  const [brands, sites, teams, ingredients, recipes, menus] = await Promise.all([
-    prisma.brand.count({ where: { workspaceId, deletedAt: null } }),
-    prisma.site.count({ where: { workspaceId, deletedAt: null } }),
-    prisma.team.count({ where: { workspaceId, status: "ACTIVE" } }),
-    prisma.ingredient.count({ where: { workspaceId, deletedAt: null } }),
-    prisma.recipe.count({ where: { workspaceId, deletedAt: null } }),
-    prisma.menu.count({ where: { workspaceId, deletedAt: null } }),
+export async function getWorkspaceBySlug(slug: string) {
+  return prisma.workspace.findUnique({
+    where: { slug },
+    include: { settings: true },
+  });
+}
+
+export async function getWorkspaceTeamSummary(workspaceId: string) {
+  const [members, pendingInvitations] = await Promise.all([
+    prisma.jointTableMembership.count({
+      where: { workspaceId, status: "ACTIVE" },
+    }),
+    prisma.invitation.count({
+      where: {
+        workspaceId,
+        acceptedAt: null,
+        revokedAt: null,
+        expiresAt: { gt: new Date() },
+      },
+    }),
   ]);
 
-  return { brands, sites, teams, ingredients, recipes, menus };
+  return { members, pendingInvitations };
+}
+
+export async function getWorkspaceDashboard(workspaceId: string) {
+  const [brands, sites, teams, ingredients, recipes, menus, stocks] =
+    await Promise.all([
+      prisma.brand.count({ where: { workspaceId, deletedAt: null } }),
+      prisma.site.count({ where: { workspaceId, deletedAt: null } }),
+      prisma.team.count({ where: { workspaceId, status: "ACTIVE" } }),
+      prisma.ingredient.count({ where: { workspaceId, deletedAt: null } }),
+      prisma.recipe.count({ where: { workspaceId, deletedAt: null } }),
+      prisma.menu.count({ where: { workspaceId, deletedAt: null } }),
+      // Stock est rattaché au Site (pas de workspaceId direct).
+      prisma.stock.count({
+        where: { site: { workspaceId, deletedAt: null } },
+      }),
+    ]);
+
+  return { brands, sites, teams, ingredients, recipes, menus, stocks };
 }

@@ -1,0 +1,37 @@
+/*
+path :           app/store/layout.tsx
+tag :            ["store", "layout", "passthrough", "server-component"]
+projectId :      <MiamMiamListo>
+type :           layout
+generic :        false
+
+role :           Layout /store minimal. Le root layout (app/layout.tsx)
+                 fournit déjà la topbar globale et le UserMenu. Ici on
+                 ne fait qu'héberger les pages /store (liste des
+                 workspaces) et déléguer au layout [workspaceSlug]
+                 pour le shell workspace.
+
+flow :           children.
+
+ecosystem :      Store = [ ... idem page.tsx ... ]
+relatedFiles :   [
+                   "@/app/layout.tsx",
+                   "@/app/store/[workspaceSlug]/layout.tsx",
+                 ]
+imports :        ["react"]
+exports :        ["default"]
+useBy :          []
+userStories :    ["*en tant que professionnel je veux une navigation cohérente dans /store"]
+status :         wip
+pathChecked :    ✔true
+metaDataChecked : ✔true
+scriptChecked :  ✔true
+*/
+
+export default function StoreLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  return <>{children}</>;
+}
