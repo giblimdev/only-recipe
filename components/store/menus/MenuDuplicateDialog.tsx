@@ -8,11 +8,37 @@ generic :        false
 role :           Confirmation de duplication d'un menu. Champ optionnel
                  "nom du clone". Appelle duplicateMenu (slug auto-généré
                  par l'action) puis toast + navigation vers le clone.
+                 [FIX] duplicateMenu attend { menuId, newName? } (pas
+                 { id, newName }) — aligné sur menuDuplicateSchema.
 
-flow :           open → saisir nom → duplicateMenu → toast →
-                 router.push vers la fiche du clone.
+flow :           open → saisir nom → duplicateMenu({ menuId, newName })
+                 → toast → router.push vers la fiche du clone.
 
-ecosystem :      Menu = [ ... identique à menus/page.tsx ... ]
+ecosystem :      Menu = [
+                   "@/app/store/[workspaceSlug]/menus/[menuSlug]/page.tsx",
+                   "@/app/store/[workspaceSlug]/menus/page.tsx",
+                   "@/app/store/actions/menu-actions.ts",
+                   "@/components/store/menus/MenuArchiveDialog.tsx",
+                   "@/components/store/menus/MenuCustomerPreview.tsx",
+                   "@/components/store/menus/MenuDialog.tsx",
+                   "@/components/store/menus/MenuDuplicateDialog.tsx",
+                   "@/components/store/menus/MenuEditor.tsx",
+                   "@/components/store/menus/MenuFilters.tsx",
+                   "@/components/store/menus/MenuHeader.tsx",
+                   "@/components/store/menus/MenuItemCard.tsx",
+                   "@/components/store/menus/MenuItemDialog.tsx",
+                   "@/components/store/menus/MenuItemMarginPreview.tsx",
+                   "@/components/store/menus/MenuItemModifierEditor.tsx",
+                   "@/components/store/menus/MenuItemPricingFields.tsx",
+                   "@/components/store/menus/MenuItemRecipePicker.tsx",
+                   "@/components/store/menus/MenuSectionDialog.tsx",
+                   "@/components/store/menus/MenuSectionEditor.tsx",
+                   "@/components/store/menus/MenuSiteAvailability.tsx",
+                   "@/components/store/menus/MenuTable.tsx",
+                   "@/components/store/menus/MenuTabs.tsx",
+                   "@/lib/server/store/menus/queries.ts",
+                   "@/lib/validations/store/menu.ts",
+                 ]
 
 relatedFiles :   ["@/app/store/actions/menu-actions.ts"]
 
@@ -38,7 +64,7 @@ userStories :    ["*en tant que professionnel je veux dupliquer un menu"]
 status :         wip
 pathChecked :    ✔true
 metaDataChecked : ✔true
-scriptChecked :  ✔true
+scriptChecked :  ✘false
 */
 
 "use client";
@@ -85,7 +111,7 @@ export function MenuDuplicateDialog({
     setPending(true);
     try {
       const res = await duplicateMenu({
-        id: menuId,
+        menuId,
         newName: newName.trim() || undefined,
       });
       if (res.ok && res.data) {

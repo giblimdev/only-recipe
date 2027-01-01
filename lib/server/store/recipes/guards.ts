@@ -6,25 +6,25 @@ type :           helper
 generic :        false
 
 role :           Garde-fous d'accès et d'isolation tenant.
-                 assertBrandInWorkspace(workspaceId, brandId).
-                 assertRecipeInWorkspace(recipeId, workspaceId).
-                 assertMemberCanAccessBrand(session, workspaceId, brandId, mode).
-                 assertMemberCanAccessRecipe(session, recipeId, mode).
+                 [FIX] BrandNotFoundError / RecipeNotFoundError /
+                 UnauthorizedError importés depuis errors.ts (plus de
+                 doublons locaux — instanceof cohérent avec handleError).
 
 flow :           Chaque garde lève une erreur typée si la condition
-                 n'est pas remplie. Les pages et actions les capturent
-                 pour renvoyer notFound() ou { ok: false, error }.
+                 n'est pas remplie.
 
 ecosystem :      Recipe = [ ... même tableau que conversion.ts ... ]
 
 relatedFiles :   [
                    "@/lib/server/store/brands/queries.ts",
                    "@/lib/server/store/workspaces/guards.ts",
+                   "@/lib/server/store/errors.ts",
                  ]
 
 imports :        [
                    "@/lib/prisma",
                    "@/lib/server/store/brands/queries",
+                   "@/lib/server/store/errors",
                  ]
 
 exports :        [
@@ -32,9 +32,8 @@ exports :        [
                    "assertRecipeInWorkspace",
                    "assertMemberCanAccessBrand",
                    "assertMemberCanAccessRecipe",
-                   "BrandNotFoundError",
-                   "RecipeNotFoundError",
-                   "UnauthorizedError",
+                   "AuthSession",
+                   "AccessMode",
                  ]
 
 useBy :          [
@@ -44,15 +43,20 @@ useBy :          [
 
 userStories :    ["*en tant que développeur je veux protéger l'accès aux ressources recipe"]
 
-status :         planned
-pathChecked :    ✘false
-metaDataChecked : ✘false
+status :         wip
+pathChecked :    ✔true
+metaDataChecked : ✔true
 scriptChecked :  ✘false
 */
 
 import { prisma } from "@/lib/prisma";
 
 import { listBrandsForMember } from "@/lib/server/store/brands/queries";
+import {
+  BrandNotFoundError,
+  RecipeNotFoundError,
+  UnauthorizedError,
+} from "@/lib/server/store/errors";
 
 /* ------------------------------------------------------------------ */
 /* Types                                                               */
@@ -67,33 +71,6 @@ export type AuthSession = {
 };
 
 export type AccessMode = "read" | "write";
-
-/* ------------------------------------------------------------------ */
-/* Errors                                                              */
-/* ------------------------------------------------------------------ */
-
-export class BrandNotFoundError extends Error {
-  constructor(brandId: string, workspaceId: string) {
-    super(`Brand ${brandId} introuvable dans le workspace ${workspaceId}`);
-    this.name = "BrandNotFoundError";
-  }
-}
-
-export class RecipeNotFoundError extends Error {
-  constructor(recipeId: string, workspaceId: string) {
-    super(`Recipe ${recipeId} introuvable dans le workspace ${workspaceId}`);
-    this.name = "RecipeNotFoundError";
-  }
-}
-
-export class UnauthorizedError extends Error {
-  public readonly reason: string;
-  constructor(reason: string) {
-    super(`Accès refusé : ${reason}`);
-    this.name = "UnauthorizedError";
-    this.reason = reason;
-  }
-}
 
 /* ------------------------------------------------------------------ */
 /* assertBrandInWorkspace                                              */
@@ -157,10 +134,9 @@ export async function assertMemberCanAccessBrand(
   }
 
   if (role === "OWNER" || role === "ADMIN" || role === "GUEST") {
-    return; // accès à toutes les brands du workspace
+    return;
   }
 
-  // MEMBER : doit avoir accès via ses équipes
   const brands = await listBrandsForMember({
     workspaceId,
     userId: session.user.id,

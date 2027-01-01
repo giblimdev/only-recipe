@@ -62,16 +62,28 @@ import { toast } from "sonner";
 import { Check, Eye, EyeOff, Upload, User, X } from "lucide-react";
 import { registerSchema, type RegisterInput } from "@/lib/validations/auth";
 import { authClient } from "@/lib/auth/auth-client";
-import { Logo } from "@/components/layout/Logo";
+import Logo from "@/components/layout/header/Logo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 
 const PASSWORD_RULES = [
-  { key: "min", label: "8 caractères min.", test: (v: string) => v.length >= 8 },
-  { key: "lower", label: "Une minuscule", test: (v: string) => /[a-z]/.test(v) },
-  { key: "upper", label: "Une majuscule", test: (v: string) => /[A-Z]/.test(v) },
+  {
+    key: "min",
+    label: "8 caractères min.",
+    test: (v: string) => v.length >= 8,
+  },
+  {
+    key: "lower",
+    label: "Une minuscule",
+    test: (v: string) => /[a-z]/.test(v),
+  },
+  {
+    key: "upper",
+    label: "Une majuscule",
+    test: (v: string) => /[A-Z]/.test(v),
+  },
   { key: "digit", label: "Un chiffre", test: (v: string) => /[0-9]/.test(v) },
   {
     key: "special",
@@ -168,7 +180,8 @@ export default function RegisterPage() {
               Créer un compte
             </h1>
             <p className="mt-1 text-sm text-muted-foreground">
-              Rejoignez MiamMiamListo et commencez à commander en quelques secondes.
+              Rejoignez MiamMiamListo et commencez à commander en quelques
+              secondes.
             </p>
           </div>
         </div>

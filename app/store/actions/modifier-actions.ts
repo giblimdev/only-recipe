@@ -9,12 +9,17 @@ role :           Actions modifier : createModifierGroup,
                  updateModifierGroup, upsertModifier, deleteModifier,
                  attachModifierGroup, detachModifierGroup.
                  Champ Prisma `menuSlug` (camelCase).
+                 [FIX] UnauthorizedError importé depuis errors.ts
+                 (le barrel recipes/index.ts ne le ré-exporte pas).
 
 flow :           parse → session → garde workspace → service → revalidate.
 
 ecosystem :      ModifierGroup = [ ... tableau identique à celui de modifier.ts ... ]
 
-relatedFiles :   ["@/lib/server/store/modifiers/queries.ts"]
+relatedFiles :   [
+                   "@/lib/server/store/modifiers/queries.ts",
+                   "@/lib/server/store/errors.ts",
+                 ]
 
 imports :        [
                    "next/cache",
@@ -23,6 +28,7 @@ imports :        [
                    "@/lib/prisma",
                    "@/lib/validations/store/modifier",
                    "@/lib/server/store/workspaces/guards",
+                   "@/lib/server/store/errors",
                  ]
 
 exports :        [
@@ -42,9 +48,9 @@ useBy :          [
 
 userStories :    ["*en tant que professionnel je veux gérer les groupes d'options"]
 
-status :         planned
-pathChecked :    ✘false
-metaDataChecked : ✘false
+status :         wip
+pathChecked :    ✔true
+metaDataChecked : ✔true
 scriptChecked :  ✘false
 */
 
@@ -68,7 +74,7 @@ import {
   assertMembershipActive,
   WorkspaceGuardError,
 } from "@/lib/server/store/workspaces/guards";
-import { UnauthorizedError } from "@/lib/server/store/recipes";
+import { UnauthorizedError } from "@/lib/server/store/errors";
 
 /* ------------------------------------------------------------------ */
 /* Types                                                               */

@@ -10,12 +10,42 @@ role :           Attach/detach des ModifierGroup sur un MenuItem.
                  une liste de cases à cocher, et appelle
                  attachModifierGroup / detachModifierGroup selon les
                  changements.
+                 [FIX] res.data ?? [].
+                 [FIX] setLoading(true) retiré de l'effect (React 19).
+                 loading dérivé : open && !loaded.
+                 [FIX] setSelected déplacé dans handleOpenChange
+                 (callback événementiel) — plus de setState synchrone
+                 dans useEffect.
 
 flow :           open → listModifierGroupsForMenu(workspaceId) →
                  cases à cocher → save → diff → attach/detach par
                  groupe → toast → router.refresh().
 
-ecosystem :      Menu = [ ... identique à menus/page.tsx ... ]
+ecosystem :      Menu = [
+                   "@/app/store/[workspaceSlug]/menus/[menuSlug]/page.tsx",
+                   "@/app/store/[workspaceSlug]/menus/page.tsx",
+                   "@/app/store/actions/menu-actions.ts",
+                   "@/components/store/menus/MenuArchiveDialog.tsx",
+                   "@/components/store/menus/MenuCustomerPreview.tsx",
+                   "@/components/store/menus/MenuDialog.tsx",
+                   "@/components/store/menus/MenuDuplicateDialog.tsx",
+                   "@/components/store/menus/MenuEditor.tsx",
+                   "@/components/store/menus/MenuFilters.tsx",
+                   "@/components/store/menus/MenuHeader.tsx",
+                   "@/components/store/menus/MenuItemCard.tsx",
+                   "@/components/store/menus/MenuItemDialog.tsx",
+                   "@/components/store/menus/MenuItemMarginPreview.tsx",
+                   "@/components/store/menus/MenuItemModifierEditor.tsx",
+                   "@/components/store/menus/MenuItemPricingFields.tsx",
+                   "@/components/store/menus/MenuItemRecipePicker.tsx",
+                   "@/components/store/menus/MenuSectionDialog.tsx",
+                   "@/components/store/menus/MenuSectionEditor.tsx",
+                   "@/components/store/menus/MenuSiteAvailability.tsx",
+                   "@/components/store/menus/MenuTable.tsx",
+                   "@/components/store/menus/MenuTabs.tsx",
+                   "@/lib/server/store/menus/queries.ts",
+                   "@/lib/validations/store/menu.ts",
+                 ]
 
 relatedFiles :   [
                    "@/app/store/actions/modifier-actions.ts",
@@ -27,6 +57,7 @@ imports :        [
                    "react",
                    "next/navigation",
                    "sonner",
+                   "lucide-react",
                    "@/app/store/actions/modifier-actions",
                    "@/app/store/actions/menu-picker-actions",
                    "@/components/ui/button",
@@ -45,7 +76,7 @@ userStories :    ["*en tant que professionnel je veux attacher des groupes d'opt
 status :         wip
 pathChecked :    ✔true
 metaDataChecked : ✔true
-scriptChecked :  ✔true
+scriptChecked :  ✘false
 */
 
 "use client";
@@ -90,22 +121,22 @@ export function MenuItemModifierEditor({
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState(false);
-  const [loading, setLoading] = useState(false);
+  const [loaded, setLoaded] = useState(false);
   const [groups, setGroups] = useState<PickerModifierGroup[]>([]);
   const [selected, setSelected] = useState<Set<string>>(
     () => new Set(currentGroupIds),
   );
 
+  const loading = open && !loaded;
+
   useEffect(() => {
-    if (!open) return;
+    if (!open || loaded) return;
     let cancelled = false;
-    setLoading(true);
-    setSelected(new Set(currentGroupIds));
 
     listModifierGroupsForMenu(workspaceId)
       .then((res) => {
         if (cancelled) return;
-        if (res.ok) setGroups(res.data);
+        if (res.ok) setGroups(res.data ?? []);
         else {
           setGroups([]);
           toast.error(res.error);
@@ -115,13 +146,20 @@ export function MenuItemModifierEditor({
         if (!cancelled) setGroups([]);
       })
       .finally(() => {
-        if (!cancelled) setLoading(false);
+        if (!cancelled) setLoaded(true);
       });
 
     return () => {
       cancelled = true;
     };
-  }, [open, workspaceId, currentGroupIds]);
+  }, [open, loaded, workspaceId]);
+
+  function handleOpenChange(next: boolean) {
+    if (next) {
+      setSelected(new Set(currentGroupIds));
+    }
+    setOpen(next);
+  }
 
   function toggle(groupId: string) {
     setSelected((prev) => {
@@ -171,7 +209,7 @@ export function MenuItemModifierEditor({
   }
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogTrigger
         render={
           <Button
@@ -215,9 +253,7 @@ export function MenuItemModifierEditor({
                         disabled={pending}
                         className="size-4 rounded border-border"
                       />
-                      <span className="text-sm text-foreground">
-                        {g.name}
-                      </span>
+                      <span className="text-sm text-foreground">{g.name}</span>
                     </span>
                     <span className="text-xs text-muted-foreground">
                       {g.minSelect}–{g.maxSelect} · {g.modifierCount} option

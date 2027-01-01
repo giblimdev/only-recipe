@@ -1,0 +1,135 @@
+/*
+path :           app/store/[workspaceSlug]/menus/page.tsx
+tag :            ["store", "menu", "page", "list"]
+projectId :      <MiamMiamListo>
+type :           page
+generic :        false
+
+role :           Liste des menus du workspace. Charge workspace via
+                 getWorkspaceBySlug, vérifie membership, liste les menus
+                 via listMenus. Rend MenuHeader, MenuFilters, MenuTable.
+
+flow :           params.workspaceSlug → getWorkspaceBySlug → session →
+                 assertMembershipActive → listMenus(workspaceId, brandId?)
+                 → rendu.
+
+ecosystem :      Menu = [
+                   "@/app/store/[workspaceSlug]/menus/[menuSlug]/page.tsx",
+                   "@/app/store/[workspaceSlug]/menus/page.tsx",
+                   "@/app/store/actions/menu-actions.ts",
+                   "@/components/store/menus/MenuArchiveDialog.tsx",
+                   "@/components/store/menus/MenuCustomerPreview.tsx",
+                   "@/components/store/menus/MenuDialog.tsx",
+                   "@/components/store/menus/MenuDuplicateDialog.tsx",
+                   "@/components/store/menus/MenuEditor.tsx",
+                   "@/components/store/menus/MenuFilters.tsx",
+                   "@/components/store/menus/MenuHeader.tsx",
+                   "@/components/store/menus/MenuItemCard.tsx",
+                   "@/components/store/menus/MenuItemDialog.tsx",
+                   "@/components/store/menus/MenuItemMarginPreview.tsx",
+                   "@/components/store/menus/MenuItemModifierEditor.tsx",
+                   "@/components/store/menus/MenuItemPricingFields.tsx",
+                   "@/components/store/menus/MenuItemRecipePicker.tsx",
+                   "@/components/store/menus/MenuSectionDialog.tsx",
+                   "@/components/store/menus/MenuSectionEditor.tsx",
+                   "@/components/store/menus/MenuSiteAvailability.tsx",
+                   "@/components/store/menus/MenuTable.tsx",
+                   "@/components/store/menus/MenuTabs.tsx",
+                   "@/lib/server/store/menus/queries.ts",
+                   "@/lib/validations/store/menu.ts",
+                 ]
+
+relatedFiles :   [
+                   "@/lib/server/store/menus/queries.ts",
+                   "@/lib/server/store/workspaces/guards.ts",
+                   "@/components/store/menus/MenuHeader.tsx",
+                   "@/components/store/menus/MenuFilters.tsx",
+                   "@/components/store/menus/MenuTable.tsx",
+                 ]
+
+imports :        [
+                   "next/navigation",
+                   "@/lib/auth/session",
+                   "@/lib/server/store/workspaces/guards",
+                   "@/lib/server/store/menus/queries",
+                   "@/components/store/menus/MenuHeader",
+                   "@/components/store/menus/MenuFilters",
+                   "@/components/store/menus/MenuTable",
+                 ]
+
+exports :        ["MenusPage"]
+
+useBy :          []
+
+userStories :    ["*en tant que professionnel je veux lister mes menus"]
+
+status :         wip
+pathChecked :    ✔true
+metaDataChecked : ✔true
+scriptChecked :  ✘false
+*/
+
+import { notFound, redirect } from "next/navigation";
+
+import { getSession } from "@/lib/auth/session";
+import {
+  getWorkspaceBySlug,
+  WorkspaceGuardError,
+} from "@/lib/server/store/workspaces/guards";
+import { listMenus } from "@/lib/server/store/menus/queries";
+import { MenuHeader } from "@/components/store/menus/MenuHeader";
+import { MenuFilters } from "@/components/store/menus/MenuFilters";
+import { MenuTable } from "@/components/store/menus/MenuTable";
+
+type MenusPageProps = {
+  readonly params: Promise<{ workspaceSlug: string }>;
+  readonly searchParams: Promise<{ brandId?: string }>;
+};
+
+export default async function MenusPage({
+  params,
+  searchParams,
+}: MenusPageProps) {
+  const { workspaceSlug } = await params;
+  const { brandId } = await searchParams;
+
+  const workspace = await getWorkspaceBySlug(workspaceSlug);
+  if (!workspace) notFound();
+
+  const session = await getSession();
+  if (!session?.user?.id) {
+    redirect(`/auth/login?next=/store/${workspaceSlug}/menus`);
+  }
+
+  try {
+    await assertMembership(workspace.id, session.user.id);
+  } catch (error) {
+    if (error instanceof WorkspaceGuardError) {
+      redirect(`/store/${workspaceSlug}`);
+    }
+    throw error;
+  }
+
+  const menus = await listMenus(workspace.id, brandId);
+
+  return (
+    <div className="space-y-6">
+      <MenuHeader workspaceSlug={workspaceSlug} />
+      <MenuFilters
+        workspaceId={workspace.id}
+        currentBrandId={brandId ?? null}
+      />
+      <MenuTable menus={menus} workspaceSlug={workspaceSlug} />
+    </div>
+  );
+}
+
+async function assertMembership(
+  workspaceId: string,
+  userId: string,
+): Promise<void> {
+  const { assertMembershipActive } = await import(
+    "@/lib/server/store/workspaces/guards"
+  );
+  await assertMembershipActive(workspaceId, userId);
+}

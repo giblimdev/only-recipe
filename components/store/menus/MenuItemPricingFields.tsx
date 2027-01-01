@@ -9,10 +9,37 @@ role :           Champs contrôlés sellingPrice, taxRate, recipeMultiplier.
                  Utilisé par MenuItemDialog. Montant en euros, TVA en %,
                  multiplicateur en fraction (1 = portion entière de la
                  recette).
+                 [FIX] validation visuelle taxRate ajoutée (aria-invalid
+                 + message « TVA invalide » si > 100 ou < 0), alignée sur
+                 menuItemCreateSchema (taxRate: z.number().min(0).max(100)).
 
 flow :           value → inputs → onChange(next) → parent (dialog).
 
-ecosystem :      Menu = [ ... identique à menus/page.tsx ... ]
+ecosystem :      Menu = [
+                   "@/app/store/[workspaceSlug]/menus/[menuSlug]/page.tsx",
+                   "@/app/store/[workspaceSlug]/menus/page.tsx",
+                   "@/app/store/actions/menu-actions.ts",
+                   "@/components/store/menus/MenuArchiveDialog.tsx",
+                   "@/components/store/menus/MenuCustomerPreview.tsx",
+                   "@/components/store/menus/MenuDialog.tsx",
+                   "@/components/store/menus/MenuDuplicateDialog.tsx",
+                   "@/components/store/menus/MenuEditor.tsx",
+                   "@/components/store/menus/MenuFilters.tsx",
+                   "@/components/store/menus/MenuHeader.tsx",
+                   "@/components/store/menus/MenuItemCard.tsx",
+                   "@/components/store/menus/MenuItemDialog.tsx",
+                   "@/components/store/menus/MenuItemMarginPreview.tsx",
+                   "@/components/store/menus/MenuItemModifierEditor.tsx",
+                   "@/components/store/menus/MenuItemPricingFields.tsx",
+                   "@/components/store/menus/MenuItemRecipePicker.tsx",
+                   "@/components/store/menus/MenuSectionDialog.tsx",
+                   "@/components/store/menus/MenuSectionEditor.tsx",
+                   "@/components/store/menus/MenuSiteAvailability.tsx",
+                   "@/components/store/menus/MenuTable.tsx",
+                   "@/components/store/menus/MenuTabs.tsx",
+                   "@/lib/server/store/menus/queries.ts",
+                   "@/lib/validations/store/menu.ts",
+                 ]
 
 relatedFiles :   ["@/components/store/menus/MenuItemDialog.tsx"]
 
@@ -31,7 +58,7 @@ userStories :    ["*en tant que professionnel je veux saisir le prix et la TVA d
 status :         wip
 pathChecked :    ✔true
 metaDataChecked : ✔true
-scriptChecked :  ✔true
+scriptChecked :  ✘false
 */
 
 "use client";
@@ -59,11 +86,15 @@ export function MenuItemPricingFields({
   idPrefix = "pricing",
 }: MenuItemPricingFieldsProps) {
   const priceNum = Number(value.sellingPrice);
+  const taxNum = Number(value.taxRate);
   const multNum = Number(value.recipeMultiplier);
 
   const priceInvalid =
     value.sellingPrice.trim() !== "" &&
     (!Number.isFinite(priceNum) || priceNum < 0);
+  const taxInvalid =
+    value.taxRate.trim() !== "" &&
+    (!Number.isFinite(taxNum) || taxNum < 0 || taxNum > 100);
   const multInvalid =
     value.recipeMultiplier.trim() !== "" &&
     (!Number.isFinite(multNum) || multNum <= 0);
@@ -115,8 +146,14 @@ export function MenuItemPricingFields({
             onChange({ ...value, taxRate: e.target.value })
           }
           disabled={disabled}
+          aria-invalid={taxInvalid}
           className={FIELD_CLASS}
         />
+        {taxInvalid ? (
+          <p role="alert" className="text-xs text-rose-700">
+            TVA invalide (0 à 100).
+          </p>
+        ) : null}
       </div>
 
       <div className="space-y-1">

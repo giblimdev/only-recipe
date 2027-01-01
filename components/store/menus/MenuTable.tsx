@@ -6,13 +6,40 @@ type :           component
 generic :        false
 
 role :           Table des menus. Server-safe. Colonnes : nom,
-                 enseigne, sections, articles, statut, actions.
+                 enseigne, sections, statut, actions.
                  Actions par ligne : ouvrir (Link), dupliquer
                  (MenuDuplicateDialog), archiver (MenuArchiveDialog).
+                 [FIX] colonne « Articles » retirée — Menu n'a pas de
+                 relation items directe (_count.items inexistant, les
+                 items sont sous MenuSection). _count.sections conservé.
 
-flow :           menus[] → rows → Link + dialogs.
+flow :           items[] → rows → Link + dialogs.
 
-ecosystem :      Menu = [ ... identique à menus/page.tsx ... ]
+ecosystem :      Menu = [
+                   "@/app/store/[workspaceSlug]/menus/[menuSlug]/page.tsx",
+                   "@/app/store/[workspaceSlug]/menus/page.tsx",
+                   "@/app/store/actions/menu-actions.ts",
+                   "@/components/store/menus/MenuArchiveDialog.tsx",
+                   "@/components/store/menus/MenuCustomerPreview.tsx",
+                   "@/components/store/menus/MenuDialog.tsx",
+                   "@/components/store/menus/MenuDuplicateDialog.tsx",
+                   "@/components/store/menus/MenuEditor.tsx",
+                   "@/components/store/menus/MenuFilters.tsx",
+                   "@/components/store/menus/MenuHeader.tsx",
+                   "@/components/store/menus/MenuItemCard.tsx",
+                   "@/components/store/menus/MenuItemDialog.tsx",
+                   "@/components/store/menus/MenuItemMarginPreview.tsx",
+                   "@/components/store/menus/MenuItemModifierEditor.tsx",
+                   "@/components/store/menus/MenuItemPricingFields.tsx",
+                   "@/components/store/menus/MenuItemRecipePicker.tsx",
+                   "@/components/store/menus/MenuSectionDialog.tsx",
+                   "@/components/store/menus/MenuSectionEditor.tsx",
+                   "@/components/store/menus/MenuSiteAvailability.tsx",
+                   "@/components/store/menus/MenuTable.tsx",
+                   "@/components/store/menus/MenuTabs.tsx",
+                   "@/lib/server/store/menus/queries.ts",
+                   "@/lib/validations/store/menu.ts",
+                 ]
 
 relatedFiles :   [
                    "@/components/store/menus/MenuDuplicateDialog.tsx",
@@ -34,7 +61,7 @@ userStories :    ["*en tant que professionnel je veux parcourir mes menus"]
 status :         wip
 pathChecked :    ✔true
 metaDataChecked : ✔true
-scriptChecked :  ✔true
+scriptChecked :  ✘false
 */
 
 import Link from "next/link";
@@ -51,7 +78,6 @@ type MenuRow = {
   readonly brand?: { readonly name?: string } | null;
   readonly _count?: {
     readonly sections?: number;
-    readonly items?: number;
   };
 };
 
@@ -95,7 +121,6 @@ export function MenuTable({ items, workspaceSlug }: MenuTableProps) {
             <th scope="col" className="px-4 py-3">Nom</th>
             <th scope="col" className="px-4 py-3">Enseigne</th>
             <th scope="col" className="px-4 py-3 text-right">Sections</th>
-            <th scope="col" className="px-4 py-3 text-right">Articles</th>
             <th scope="col" className="px-4 py-3">Statut</th>
             <th scope="col" className="px-4 py-3 text-right">Actions</th>
           </tr>
@@ -122,9 +147,6 @@ export function MenuTable({ items, workspaceSlug }: MenuTableProps) {
                 </td>
                 <td className="px-4 py-3 text-right tabular-nums text-muted-foreground">
                   {menu._count?.sections ?? "—"}
-                </td>
-                <td className="px-4 py-3 text-right tabular-nums text-muted-foreground">
-                  {menu._count?.items ?? "—"}
                 </td>
                 <td className="px-4 py-3">
                   <span

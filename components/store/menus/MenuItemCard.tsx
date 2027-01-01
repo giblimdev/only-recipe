@@ -8,12 +8,44 @@ generic :        false
 role :           Carte d'un article dans MenuEditor. Affiche nom, prix
                  TTC, statut, recette liée, marge (via
                  MenuItemMarginPreview), badges alimentaires. Actions :
-                 modifier (MenuItemDialog edit), options (MenuItemModifierEditor),
-                 archiver.
+                 modifier (MenuItemDialog edit), options
+                 (MenuItemModifierEditor), archiver (archiveMenuItem) ou
+                 restaurer (restoreMenuItem) selon le statut.
+                 [FIX] archiveMenuItem attend { menuItemId } (pas { id })
+                 — aligné sur menu-actions.ts.
+                 [FIX] bouton « Restaurer » ajouté pour les articles
+                 ARCHIVED (restoreMenuItem) ; bouton « Archiver » masqué
+                 si déjà archivé.
 
-flow :           item → carte + dialogs (MenuItemDialog, MenuItemModifierEditor).
+flow :           item → carte + dialogs (MenuItemDialog,
+                 MenuItemModifierEditor). Action archive/restore selon
+                 item.status.
 
-ecosystem :      Menu = [ ... identique à menus/page.tsx ... ]
+ecosystem :      Menu = [
+                   "@/app/store/[workspaceSlug]/menus/[menuSlug]/page.tsx",
+                   "@/app/store/[workspaceSlug]/menus/page.tsx",
+                   "@/app/store/actions/menu-actions.ts",
+                   "@/components/store/menus/MenuArchiveDialog.tsx",
+                   "@/components/store/menus/MenuCustomerPreview.tsx",
+                   "@/components/store/menus/MenuDialog.tsx",
+                   "@/components/store/menus/MenuDuplicateDialog.tsx",
+                   "@/components/store/menus/MenuEditor.tsx",
+                   "@/components/store/menus/MenuFilters.tsx",
+                   "@/components/store/menus/MenuHeader.tsx",
+                   "@/components/store/menus/MenuItemCard.tsx",
+                   "@/components/store/menus/MenuItemDialog.tsx",
+                   "@/components/store/menus/MenuItemMarginPreview.tsx",
+                   "@/components/store/menus/MenuItemModifierEditor.tsx",
+                   "@/components/store/menus/MenuItemPricingFields.tsx",
+                   "@/components/store/menus/MenuItemRecipePicker.tsx",
+                   "@/components/store/menus/MenuSectionDialog.tsx",
+                   "@/components/store/menus/MenuSectionEditor.tsx",
+                   "@/components/store/menus/MenuSiteAvailability.tsx",
+                   "@/components/store/menus/MenuTable.tsx",
+                   "@/components/store/menus/MenuTabs.tsx",
+                   "@/lib/server/store/menus/queries.ts",
+                   "@/lib/validations/store/menu.ts",
+                 ]
 
 relatedFiles :   [
                    "@/app/store/actions/menu-actions.ts",
@@ -26,6 +58,7 @@ imports :        [
                    "react",
                    "next/navigation",
                    "sonner",
+                   "lucide-react",
                    "@/app/store/actions/menu-actions",
                    "@/components/ui/button",
                    "@/components/store/menus/MenuItemDialog",
@@ -42,7 +75,7 @@ userStories :    ["*en tant que professionnel je veux voir un article dans son m
 status :         wip
 pathChecked :    ✔true
 metaDataChecked : ✔true
-scriptChecked :  ✔true
+scriptChecked :  ✘false
 */
 
 "use client";
@@ -50,9 +83,18 @@ scriptChecked :  ✔true
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Archive, ArrowDown, ArrowUp, Pencil } from "lucide-react";
+import {
+  Archive,
+  ArrowDown,
+  ArrowUp,
+  Pencil,
+  RotateCcw,
+} from "lucide-react";
 
-import { archiveMenuItem } from "@/app/store/actions/menu-actions";
+import {
+  archiveMenuItem,
+  restoreMenuItem,
+} from "@/app/store/actions/menu-actions";
 import { Button } from "@/components/ui/button";
 import {
   MenuItemDialog,
@@ -104,9 +146,24 @@ export function MenuItemCard({
   async function handleArchive() {
     setPending(true);
     try {
-      const res = await archiveMenuItem({ id: item.id });
+      const res = await archiveMenuItem({ menuItemId: item.id });
       if (res.ok) {
         toast.success("Article archivé");
+        router.refresh();
+      } else {
+        toast.error(res.error);
+      }
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function handleRestore() {
+    setPending(true);
+    try {
+      const res = await restoreMenuItem({ menuItemId: item.id });
+      if (res.ok) {
+        toast.success("Article restauré");
         router.refresh();
       } else {
         toast.error(res.error);
@@ -215,17 +272,31 @@ export function MenuItemCard({
             workspaceId={workspaceId}
             currentGroupIds={currentGroupIds}
           />
-          <Button
-            type="button"
-            size="sm"
-            variant="ghost"
-            aria-label="Archiver l'article"
-            onClick={handleArchive}
-            disabled={pending}
-          >
-            <Archive className="size-4" aria-hidden="true" />
-            Archiver
-          </Button>
+          {status === "ARCHIVED" ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              aria-label="Restaurer l'article"
+              onClick={handleRestore}
+              disabled={pending}
+            >
+              <RotateCcw className="size-4" aria-hidden="true" />
+              Restaurer
+            </Button>
+          ) : (
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              aria-label="Archiver l'article"
+              onClick={handleArchive}
+              disabled={pending}
+            >
+              <Archive className="size-4" aria-hidden="true" />
+              Archiver
+            </Button>
+          )}
         </div>
       </div>
     </li>

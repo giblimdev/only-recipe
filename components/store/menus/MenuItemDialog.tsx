@@ -8,15 +8,46 @@ generic :        false
 role :           Dialog de création/édition d'un article. Édition par id
                  (pas de route dédiée). Champs : nom, description,
                  image, flags alimentaires, prix (MenuItemPricingFields),
-                 recette (MenuItemRecipePicker), multiplicateur.
-
+                 recette (MenuItemRecipePicker), multiplicateur,
+                 statut (Disponible/Indisponible/Archivé),
+                 ordre d'affichage.
                  Affiche MenuItemMarginPreview (G13) à jour à chaque
                  modification. Appelle upsertMenuItem.
+                 [FIX] description et imageUrl envoyées `null` (et non
+                 `undefined`) pour permettre l'effacement en edit.
+                 [FIX] select `status` ajouté (manque Lot 3 — un article
+                 créé était toujours AVAILABLE).
+                 [FIX] champ `displayOrder` ajouté (accepté par
+                 menuItemCreateSchema/menuItemUpdateSchema).
 
 flow :           mode create|edit → form → upsertMenuItem → toast +
                  router.refresh() + close.
 
-ecosystem :      Menu = [ ... identique à menus/page.tsx ... ]
+ecosystem :      Menu = [
+                   "@/app/store/[workspaceSlug]/menus/[menuSlug]/page.tsx",
+                   "@/app/store/[workspaceSlug]/menus/page.tsx",
+                   "@/app/store/actions/menu-actions.ts",
+                   "@/components/store/menus/MenuArchiveDialog.tsx",
+                   "@/components/store/menus/MenuCustomerPreview.tsx",
+                   "@/components/store/menus/MenuDialog.tsx",
+                   "@/components/store/menus/MenuDuplicateDialog.tsx",
+                   "@/components/store/menus/MenuEditor.tsx",
+                   "@/components/store/menus/MenuFilters.tsx",
+                   "@/components/store/menus/MenuHeader.tsx",
+                   "@/components/store/menus/MenuItemCard.tsx",
+                   "@/components/store/menus/MenuItemDialog.tsx",
+                   "@/components/store/menus/MenuItemMarginPreview.tsx",
+                   "@/components/store/menus/MenuItemModifierEditor.tsx",
+                   "@/components/store/menus/MenuItemPricingFields.tsx",
+                   "@/components/store/menus/MenuItemRecipePicker.tsx",
+                   "@/components/store/menus/MenuSectionDialog.tsx",
+                   "@/components/store/menus/MenuSectionEditor.tsx",
+                   "@/components/store/menus/MenuSiteAvailability.tsx",
+                   "@/components/store/menus/MenuTable.tsx",
+                   "@/components/store/menus/MenuTabs.tsx",
+                   "@/lib/server/store/menus/queries.ts",
+                   "@/lib/validations/store/menu.ts",
+                 ]
 
 relatedFiles :   [
                    "@/app/store/actions/menu-actions.ts",
@@ -49,7 +80,7 @@ userStories :    ["*en tant que professionnel je veux ajouter ou modifier un art
 status :         wip
 pathChecked :    ✔true
 metaDataChecked : ✔true
-scriptChecked :  ✔true
+scriptChecked :  ✘false
 */
 
 "use client";
@@ -91,6 +122,7 @@ export type MenuItemShape = {
   readonly isGlutenFree: boolean;
   readonly isAlcoholic: boolean;
   readonly displayOrder: number;
+  readonly status?: "AVAILABLE" | "UNAVAILABLE" | "ARCHIVED";
   readonly recipe?: {
     readonly id: string;
     readonly title: string;
@@ -107,10 +139,6 @@ export type MenuItemDialogProps = {
   readonly brandId: string;
   readonly workspaceId: string;
   readonly item?: MenuItemShape;
-  /**
-   * DialogTrigger.render exige un ReactElement (ou ComponentRenderFn),
-   * pas un ReactNode : on resserre le type pour satisfaire base-ui.
-   */
   readonly trigger?: React.ReactElement;
 };
 
@@ -124,6 +152,12 @@ const FLAG_FIELDS = [
   { key: "isGlutenFree" as const, label: "Sans gluten" },
   { key: "isAlcoholic" as const, label: "Alcoolisé" },
 ];
+
+const STATUS_OPTIONS = [
+  { value: "AVAILABLE", label: "Disponible" },
+  { value: "UNAVAILABLE", label: "Indisponible" },
+  { value: "ARCHIVED", label: "Archivé" },
+] as const;
 
 export function MenuItemDialog({
   mode,
@@ -172,6 +206,12 @@ export function MenuItemDialog({
         }
       : null,
   );
+  const [status, setStatus] = useState<"AVAILABLE" | "UNAVAILABLE" | "ARCHIVED">(
+    item?.status ?? "AVAILABLE",
+  );
+  const [displayOrder, setDisplayOrder] = useState(
+    item?.displayOrder != null ? String(item.displayOrder) : "",
+  );
 
   const [flags, setFlags] = useState({
     isVegetarian: item?.isVegetarian ?? false,
@@ -194,13 +234,22 @@ export function MenuItemDialog({
       return;
     }
     const tax = Number(pricing.taxRate);
-    if (!Number.isFinite(tax) || tax < 0) {
+    if (!Number.isFinite(tax) || tax < 0 || tax > 100) {
       toast.error("TVA invalide");
       return;
     }
     const mult = Number(pricing.recipeMultiplier);
     if (!Number.isFinite(mult) || mult <= 0) {
       toast.error("Multiplicateur invalide");
+      return;
+    }
+    const parsedOrder =
+      displayOrder.trim() === "" ? undefined : Number(displayOrder);
+    if (
+      parsedOrder !== undefined &&
+      (!Number.isInteger(parsedOrder) || parsedOrder < 0)
+    ) {
+      toast.error("Ordre d'affichage invalide");
       return;
     }
 
@@ -211,11 +260,13 @@ export function MenuItemDialog({
         sectionId,
         recipeId,
         name: name.trim(),
-        description: description.trim() || undefined,
-        imageUrl: imageUrl.trim() || undefined,
+        description: description.trim() || null,
+        imageUrl: imageUrl.trim() || null,
         sellingPrice: price,
         taxRate: tax,
         recipeMultiplier: mult,
+        status,
+        ...(parsedOrder !== undefined ? { displayOrder: parsedOrder } : {}),
         ...flags,
       });
 
@@ -231,7 +282,6 @@ export function MenuItemDialog({
     }
   }
 
-  // ReactElement obligatoire : DialogTrigger.render l'exige.
   const triggerNode: React.ReactElement =
     trigger ?? (
       <Button type="button" size="sm">
@@ -331,6 +381,57 @@ export function MenuItemDialog({
             onChange={setPricing}
             disabled={pending}
           />
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-1">
+              <label
+                htmlFor="item-status"
+                className="text-sm font-medium text-foreground"
+              >
+                Statut
+              </label>
+              <select
+                id="item-status"
+                value={status}
+                onChange={(e) =>
+                  setStatus(
+                    e.target.value as
+                      | "AVAILABLE"
+                      | "UNAVAILABLE"
+                      | "ARCHIVED",
+                  )
+                }
+                disabled={pending}
+                className={FIELD_CLASS}
+              >
+                {STATUS_OPTIONS.map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="space-y-1">
+              <label
+                htmlFor="item-display-order"
+                className="text-sm font-medium text-foreground"
+              >
+                Ordre d&apos;affichage
+              </label>
+              <input
+                id="item-display-order"
+                type="number"
+                min={0}
+                step={1}
+                value={displayOrder}
+                onChange={(e) => setDisplayOrder(e.target.value)}
+                placeholder="0"
+                disabled={pending}
+                className={FIELD_CLASS}
+              />
+            </div>
+          </div>
 
           <MenuItemMarginPreview
             sellingPrice={pricing.sellingPrice}

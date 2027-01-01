@@ -10,6 +10,9 @@ role :           G10 — createProduction({ recipeId, siteId, batchCount,
                  RecipeComponent récursif si non matérialisés), valide
                  stock disponible, crée les StockMovement(PRODUCTION, ±)
                  dans une transaction unique avec idempotencyKey.
+                 [FIX] UnitConversionError importé depuis errors.ts
+                 (conversion.ts ne l'exporte pas — instanceof cohérent
+                 avec handleError).
 
 flow :           createProduction → validate recipe+site+workspace
                  → validate recipe has output Ingredient (sourceRecipeId)
@@ -26,12 +29,14 @@ relatedFiles :   [
                    "@/lib/server/store/recipes/conversion.ts",
                    "@/lib/server/store/recipes/cost.ts",
                    "@/lib/server/store/recipes/guards.ts",
+                   "@/lib/server/store/errors.ts",
                  ]
 
 imports :        [
                    "@/lib/prisma",
                    "@/lib/server/store/recipes/conversion",
                    "@/lib/server/store/recipes/guards",
+                   "@/lib/server/store/errors",
                  ]
 
 exports :        ["createProduction", "ProductionResult"]
@@ -43,9 +48,9 @@ useBy :          [
 
 userStories :    ["*en tant que professionnel je veux produire une préparation maison"]
 
-status :         planned
-pathChecked :    ✘false
-metaDataChecked : ✘false
+status :         wip
+pathChecked :    ✔true
+metaDataChecked : ✔true
 scriptChecked :  ✘false
 */
 
@@ -55,9 +60,9 @@ import { prisma } from "@/lib/prisma";
 
 import {
   convertRecipeUnit,
-  UnitConversionError,
   type RecipeUnit,
 } from "@/lib/server/store/recipes/conversion";
+import { UnitConversionError } from "@/lib/server/store/errors";
 import {
   assertMemberCanAccessRecipe,
   type AuthSession,

@@ -8,11 +8,42 @@ generic :        false
 role :           Dialog de création/édition de menu. En mode create,
                  sélectionne une enseigne (parmi brands) et appelle
                  createMenu. En mode edit, appelle updateMenu.
+                 [FIX] envoie `menuSlug` (pas `slug`) et `menuId` (pas
+                 `id`) — aligné sur menuCreateSchema/menuUpdateSchema.
+                 [FIX] lit `res.data.menuSlug` (pas `slug`/`MenuSlug`)
+                 pour rediriger vers le détail.
+                 [FIX] champs `status`, `validFrom`, `validUntil`,
+                 `displayOrder` ajoutés (create + edit) — alignés sur
+                 menuCreateSchema/menuUpdateSchema.
 
 flow :           open → form → createMenu|updateMenu → toast → close
-                 → router.refresh() (create : push vers la fiche).
+                 → router.push détail (create) ou refresh (edit).
 
-ecosystem :      Menu = [ ... identique à menus/page.tsx ... ]
+ecosystem :      Menu = [
+                   "@/app/store/[workspaceSlug]/menus/[menuSlug]/page.tsx",
+                   "@/app/store/[workspaceSlug]/menus/page.tsx",
+                   "@/app/store/actions/menu-actions.ts",
+                   "@/components/store/menus/MenuArchiveDialog.tsx",
+                   "@/components/store/menus/MenuCustomerPreview.tsx",
+                   "@/components/store/menus/MenuDialog.tsx",
+                   "@/components/store/menus/MenuDuplicateDialog.tsx",
+                   "@/components/store/menus/MenuEditor.tsx",
+                   "@/components/store/menus/MenuFilters.tsx",
+                   "@/components/store/menus/MenuHeader.tsx",
+                   "@/components/store/menus/MenuItemCard.tsx",
+                   "@/components/store/menus/MenuItemDialog.tsx",
+                   "@/components/store/menus/MenuItemMarginPreview.tsx",
+                   "@/components/store/menus/MenuItemModifierEditor.tsx",
+                   "@/components/store/menus/MenuItemPricingFields.tsx",
+                   "@/components/store/menus/MenuItemRecipePicker.tsx",
+                   "@/components/store/menus/MenuSectionDialog.tsx",
+                   "@/components/store/menus/MenuSectionEditor.tsx",
+                   "@/components/store/menus/MenuSiteAvailability.tsx",
+                   "@/components/store/menus/MenuTable.tsx",
+                   "@/components/store/menus/MenuTabs.tsx",
+                   "@/lib/server/store/menus/queries.ts",
+                   "@/lib/validations/store/menu.ts",
+                 ]
 
 relatedFiles :   [
                    "@/app/store/actions/menu-actions.ts",
@@ -40,7 +71,7 @@ userStories :    ["*en tant que professionnel je veux créer ou modifier un menu
 status :         wip
 pathChecked :    ✔true
 metaDataChecked : ✔true
-scriptChecked :  ✔true
+scriptChecked :  ✘false
 */
 
 "use client";
@@ -49,10 +80,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 
-import {
-  createMenu,
-  updateMenu,
-} from "@/app/store/actions/menu-actions";
+import { createMenu, updateMenu } from "@/app/store/actions/menu-actions";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -70,18 +98,16 @@ export type MenuBrandOption = {
   readonly slug: string;
 };
 
-/**
- * Reflète `model Menu` du schéma Prisma (id, name, description,
- * MenuSlug). MenuSlug est OPTIONNEL pour rester assignable depuis
- * `MenuHeader.HeaderMenu` (qui le déclare optionnel) ; le state
- * retombe sur "" si absent.
- */
 type MenuForEdit = {
   readonly id: string;
   readonly name: string;
   readonly description: string | null;
   readonly slug?: string;
   readonly MenuSlug?: string;
+  readonly status?: "ACTIVE" | "INACTIVE" | "ARCHIVED";
+  readonly validFrom?: string | Date | null;
+  readonly validUntil?: string | Date | null;
+  readonly displayOrder?: number;
 };
 
 export type MenuDialogProps =
@@ -90,7 +116,6 @@ export type MenuDialogProps =
       readonly workspaceId: string;
       readonly workspaceSlug: string;
       readonly brands: readonly MenuBrandOption[];
-      /** DialogTrigger.render exige un ReactElement, pas un ReactNode. */
       readonly trigger?: React.ReactElement;
     }
   | {
@@ -98,12 +123,17 @@ export type MenuDialogProps =
       readonly workspaceId: string;
       readonly workspaceSlug: string;
       readonly menu: MenuForEdit;
-      /** DialogTrigger.render exige un ReactElement, pas un ReactNode. */
       readonly trigger?: React.ReactElement;
     };
 
 const FIELD_CLASS =
   "h-10 w-full rounded-lg border border-border bg-card px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2";
+
+const STATUS_OPTIONS = [
+  { value: "ACTIVE", label: "Actif" },
+  { value: "INACTIVE", label: "Inactif" },
+  { value: "ARCHIVED", label: "Archivé" },
+] as const;
 
 function slugify(s: string): string {
   return s
@@ -115,6 +145,14 @@ function slugify(s: string): string {
     .slice(0, 80);
 }
 
+function toDateInputValue(v: string | Date | null | undefined): string {
+  if (!v) return "";
+  const d = typeof v === "string" ? new Date(v) : v;
+  if (Number.isNaN(d.getTime())) return "";
+  // format YYYY-MM-DD pour <input type="date">
+  return d.toISOString().slice(0, 10);
+}
+
 export function MenuDialog(props: MenuDialogProps) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -124,16 +162,24 @@ export function MenuDialog(props: MenuDialogProps) {
   const initial = isEdit ? props.menu : null;
 
   const [name, setName] = useState(initial?.name ?? "");
-  const [description, setDescription] = useState(
-    initial?.description ?? "",
-  );
-  // Le champ Prisma s'appelle MenuSlug ; on lit le canonique d'abord,
-  // puis on retombe sur l'alias slug si l'action normalise.
-  const [slug, setSlug] = useState(
+  const [description, setDescription] = useState(initial?.description ?? "");
+  const [menuSlug, setMenuSlug] = useState(
     initial?.MenuSlug ?? initial?.slug ?? "",
   );
   const [brandId, setBrandId] = useState(
-    props.mode === "create" ? props.brands[0]?.id ?? "" : "",
+    props.mode === "create" ? (props.brands[0]?.id ?? "") : "",
+  );
+  const [status, setStatus] = useState<"ACTIVE" | "INACTIVE" | "ARCHIVED">(
+    initial?.status ?? "ACTIVE",
+  );
+  const [validFrom, setValidFrom] = useState(
+    toDateInputValue(initial?.validFrom),
+  );
+  const [validUntil, setValidUntil] = useState(
+    toDateInputValue(initial?.validUntil),
+  );
+  const [displayOrder, setDisplayOrder] = useState(
+    initial?.displayOrder != null ? String(initial.displayOrder) : "",
   );
 
   async function handleSubmit(e: React.FormEvent) {
@@ -143,7 +189,19 @@ export function MenuDialog(props: MenuDialogProps) {
       return;
     }
 
-    const finalSlug = slug.trim() || slugify(name);
+    const finalSlug = menuSlug.trim() || slugify(name);
+    const validFromDate = validFrom ? new Date(validFrom) : null;
+    const validUntilDate = validUntil ? new Date(validUntil) : null;
+    const parsedOrder =
+      displayOrder.trim() === "" ? undefined : Number(displayOrder);
+    const orderInvalid =
+      parsedOrder !== undefined &&
+      (!Number.isInteger(parsedOrder) || parsedOrder < 0);
+
+    if (orderInvalid) {
+      toast.error("displayOrder doit être un entier positif");
+      return;
+    }
 
     setPending(true);
     try {
@@ -156,21 +214,19 @@ export function MenuDialog(props: MenuDialogProps) {
           workspaceId: props.workspaceId,
           brandId,
           name: name.trim(),
-          description: description.trim() || undefined,
-          slug: finalSlug,
+          menuSlug: finalSlug,
+          description: description.trim() || null,
+          status,
+          validFrom: validFromDate,
+          validUntil: validUntilDate,
+          ...(parsedOrder !== undefined ? { displayOrder: parsedOrder } : {}),
         });
         if (res.ok && res.data) {
           toast.success("Menu créé");
           setOpen(false);
-          const created = res.data as {
-            slug?: string;
-            MenuSlug?: string;
-          };
-          const targetSlug = created.slug ?? created.MenuSlug;
+          const targetSlug = res.data.menuSlug;
           if (targetSlug) {
-            router.push(
-              `/store/${props.workspaceSlug}/menus/${targetSlug}`,
-            );
+            router.push(`/store/${props.workspaceSlug}/menus/${targetSlug}`);
           } else {
             router.refresh();
           }
@@ -179,10 +235,14 @@ export function MenuDialog(props: MenuDialogProps) {
         }
       } else {
         const res = await updateMenu({
-          id: props.menu.id,
+          menuId: props.menu.id,
           name: name.trim(),
-          description: description.trim() || undefined,
-          slug: finalSlug,
+          menuSlug: finalSlug,
+          description: description.trim() || null,
+          status,
+          validFrom: validFromDate,
+          validUntil: validUntilDate,
+          ...(parsedOrder !== undefined ? { displayOrder: parsedOrder } : {}),
         });
         if (res.ok) {
           toast.success("Menu mis à jour");
@@ -197,13 +257,11 @@ export function MenuDialog(props: MenuDialogProps) {
     }
   }
 
-  // ReactElement obligatoire : DialogTrigger.render l'exige.
-  const triggerNode: React.ReactElement =
-    props.trigger ?? (
-      <Button type="button" size="sm">
-        {isEdit ? "Modifier" : "Nouveau menu"}
-      </Button>
-    );
+  const triggerNode: React.ReactElement = props.trigger ?? (
+    <Button type="button" size="sm">
+      {isEdit ? "Modifier" : "Nouveau menu"}
+    </Button>
+  );
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -294,16 +352,98 @@ export function MenuDialog(props: MenuDialogProps) {
             <input
               id="menu-slug"
               type="text"
-              value={slug}
-              onChange={(e) => setSlug(e.target.value)}
+              value={menuSlug}
+              onChange={(e) => setMenuSlug(e.target.value)}
               placeholder={slugify(name) || "auto-généré"}
               disabled={pending}
               className={FIELD_CLASS}
             />
             <p className="text-xs text-muted-foreground">
-              Laissez vide pour auto-générer depuis le nom. Doit être
-              unique dans l&apos;enseigne.
+              Laissez vide pour auto-générer depuis le nom. Doit être unique
+              dans le workspace.
             </p>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-1">
+              <label
+                htmlFor="menu-status"
+                className="text-sm font-medium text-foreground"
+              >
+                Statut
+              </label>
+              <select
+                id="menu-status"
+                value={status}
+                onChange={(e) =>
+                  setStatus(
+                    e.target.value as "ACTIVE" | "INACTIVE" | "ARCHIVED",
+                  )
+                }
+                disabled={pending}
+                className={FIELD_CLASS}
+              >
+                {STATUS_OPTIONS.map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="space-y-1">
+              <label
+                htmlFor="menu-display-order"
+                className="text-sm font-medium text-foreground"
+              >
+                Ordre d&apos;affichage
+              </label>
+              <input
+                id="menu-display-order"
+                type="number"
+                min={0}
+                step={1}
+                value={displayOrder}
+                onChange={(e) => setDisplayOrder(e.target.value)}
+                placeholder="0"
+                disabled={pending}
+                className={FIELD_CLASS}
+              />
+            </div>
+
+            <div className="space-y-1">
+              <label
+                htmlFor="menu-valid-from"
+                className="text-sm font-medium text-foreground"
+              >
+                Valide à partir du
+              </label>
+              <input
+                id="menu-valid-from"
+                type="date"
+                value={validFrom}
+                onChange={(e) => setValidFrom(e.target.value)}
+                disabled={pending}
+                className={FIELD_CLASS}
+              />
+            </div>
+
+            <div className="space-y-1">
+              <label
+                htmlFor="menu-valid-until"
+                className="text-sm font-medium text-foreground"
+              >
+                Valide jusqu&apos;au
+              </label>
+              <input
+                id="menu-valid-until"
+                type="date"
+                value={validUntil}
+                onChange={(e) => setValidUntil(e.target.value)}
+                disabled={pending}
+                className={FIELD_CLASS}
+              />
+            </div>
           </div>
 
           <DialogFooter>
@@ -316,11 +456,7 @@ export function MenuDialog(props: MenuDialogProps) {
               Annuler
             </Button>
             <Button type="submit" disabled={pending}>
-              {pending
-                ? "Enregistrement…"
-                : isEdit
-                  ? "Enregistrer"
-                  : "Créer"}
+              {pending ? "Enregistrement…" : isEdit ? "Enregistrer" : "Créer"}
             </Button>
           </DialogFooter>
         </form>

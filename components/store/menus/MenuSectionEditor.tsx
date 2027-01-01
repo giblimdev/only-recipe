@@ -14,11 +14,40 @@ role :           Section du menu avec ses articles. Header (nom,
                  parent (MenuEditor). Ce composant gère le réordonnancement
                  des articles de sa propre section via reorderMenuItems.
 
+                 [FIX] deleteMenuSection reçoit { sectionId } (au lieu
+                 de { id }).
+                 [FIX] reorderMenuItems reçoit { menuId, type: "items",
+                 sectionId, orderedIds } (au lieu de { sectionId, items }).
+
 flow :           section → header + actions + items triés par displayOrder
                  → MenuItemCard[] → move up/down → reorderMenuItems →
                  refresh.
 
-ecosystem :      Menu = [ ... identique à menus/page.tsx ... ]
+ecosystem :      Menu = [
+                   "@/app/store/[workspaceSlug]/menus/[menuSlug]/page.tsx",
+                   "@/app/store/[workspaceSlug]/menus/page.tsx",
+                   "@/app/store/actions/menu-actions.ts",
+                   "@/components/store/menus/MenuArchiveDialog.tsx",
+                   "@/components/store/menus/MenuCustomerPreview.tsx",
+                   "@/components/store/menus/MenuDialog.tsx",
+                   "@/components/store/menus/MenuDuplicateDialog.tsx",
+                   "@/components/store/menus/MenuEditor.tsx",
+                   "@/components/store/menus/MenuFilters.tsx",
+                   "@/components/store/menus/MenuHeader.tsx",
+                   "@/components/store/menus/MenuItemCard.tsx",
+                   "@/components/store/menus/MenuItemDialog.tsx",
+                   "@/components/store/menus/MenuItemMarginPreview.tsx",
+                   "@/components/store/menus/MenuItemModifierEditor.tsx",
+                   "@/components/store/menus/MenuItemPricingFields.tsx",
+                   "@/components/store/menus/MenuItemRecipePicker.tsx",
+                   "@/components/store/menus/MenuSectionDialog.tsx",
+                   "@/components/store/menus/MenuSectionEditor.tsx",
+                   "@/components/store/menus/MenuSiteAvailability.tsx",
+                   "@/components/store/menus/MenuTable.tsx",
+                   "@/components/store/menus/MenuTabs.tsx",
+                   "@/lib/server/store/menus/queries.ts",
+                   "@/lib/validations/store/menu.ts",
+                 ]
 
 relatedFiles :   [
                    "@/app/store/actions/menu-actions.ts",
@@ -48,7 +77,7 @@ userStories :    ["*en tant que professionnel je veux gérer les articles d'une 
 status :         wip
 pathChecked :    ✔true
 metaDataChecked : ✔true
-scriptChecked :  ✔true
+scriptChecked :  ✘false
 */
 
 "use client";
@@ -56,13 +85,7 @@ scriptChecked :  ✔true
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import {
-  ArrowDown,
-  ArrowUp,
-  Pencil,
-  Plus,
-  Trash2,
-} from "lucide-react";
+import { ArrowDown, ArrowUp, Pencil, Plus, Trash2 } from "lucide-react";
 
 import {
   deleteMenuSection,
@@ -128,7 +151,7 @@ export function MenuSectionEditor({
     }
     setPending(true);
     try {
-      const res = await deleteMenuSection({ id: section.id });
+      const res = await deleteMenuSection({ sectionId: section.id });
       if (res.ok) {
         toast.success("Section supprimée");
         router.refresh();
@@ -153,11 +176,10 @@ export function MenuSectionEditor({
     setPending(true);
     try {
       const res = await reorderMenuItems({
+        menuId,
+        type: "items",
         sectionId: section.id,
-        items: reordered.map((it, i) => ({
-          id: it.id,
-          displayOrder: i,
-        })),
+        orderedIds: reordered.map((it) => it.id),
       });
       if (res.ok) {
         router.refresh();
@@ -280,3 +302,27 @@ export function MenuSectionEditor({
 }
 
 export default MenuSectionEditor;
+
+/*MenuSectionEditor.tsx — ✅ fonctionnel, 1 manque bloquant
+Ce qui est correct
+Header section + compteur articles. ✅
+
+Boutons monter/descendre section (délégués au parent MenuEditor). ✅
+
+Bouton Éditer (MenuSectionDialog mode edit). ✅
+
+Bouton Supprimer (avec window.confirm + deleteMenuSection). ✅
+
+Bouton Ajouter un article (MenuItemDialog mode create). ✅
+
+Réordonnancement des articles (reorderMenuItems). ✅
+
+États pending / disabled / toast. ✅
+
+Manque constaté
+#	Manque	Impact
+1	Bouton "Restaurer" sur les articles archivés — non présent. Or MenuItemCard (que je n'ai pas encore vu) doit gérer ça. archiveMenuItem archive (status: ARCHIVED, deletedAt), restoreMenuItem (que j'ai ajoutée) restaure. À vérifier dans MenuItemCard.	Si MenuItemCard n'a pas de bouton restaurer, impossible de restaurer un article archivé.
+2	isActive de la section non toggleable dans le header. MenuSectionUpdateSchema accepte isActive. Le dialog d'edit (que j'ai vu) ne l'expose pas non plus.	Impossible de désactiver une section sans la supprimer. Si tu veux, il faut ajouter un toggle dans MenuSectionDialog.
+Verdict : MenuSectionEditor est fonctionnel. Le manque isActive est à décider (ajouter au MenuSectionDialog que j'ai vu : il ne l'expose pas).
+
+ */

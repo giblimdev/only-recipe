@@ -9,14 +9,11 @@ role :           Navigation par onglets (via ?tab=) + montage du composant
                  de l'onglet actif. 4 onglets : editor, settings, preview,
                  sites. Client Component justifié par la navigation + le
                  montage conditionnel des sous-composants.
-
-                 [FIX] MenuShape déclaré explicitement (au lieu de dériver
-                 de React.ComponentProps<typeof MenuEditor>) pour accepter
-                 les Decimal renvoyés par getMenuBySlug. Les sous-composants
-                 (MenuEditor / MenuCustomerPreview / MenuSiteAvailability)
-                 reçoivent `menu` casté à leur type attendu — découplage
-                 entre le typage interne de chaque onglet et le typage
-                 du parent.
+                 [FIX] default: fallback sur editor (au lieu de null)
+                 si ?tab= inconnu.
+                 [FIX] SettingsSummary reste lecture seule — les champs
+                 status/validFrom/validUntil/displayOrder sont édités
+                 dans MenuDialog (décision Lot 1).
 
 flow :           menu + activeTab → nav (Links ?tab=) → switch sur activeTab
                  → rendu du composant correspondant (cast à la frontière).
@@ -55,9 +52,9 @@ relatedFiles :   [
 
 imports :        [
                    "next/link",
-                   "@/components/store/menus/MenuEditor.tsx",
-                   "@/components/store/menus/MenuCustomerPreview.tsx",
-                   "@/components/store/menus/MenuSiteAvailability.tsx",
+                   "@/components/store/menus/MenuEditor",
+                   "@/components/store/menus/MenuCustomerPreview",
+                   "@/components/store/menus/MenuSiteAvailability",
                  ]
 
 exports :        ["MenuTabs", "MenuTabsProps"]
@@ -69,7 +66,7 @@ userStories :    ["*en tant que professionnel je veux naviguer entre les section
 status :         wip
 pathChecked :    ✔true
 metaDataChecked : ✔true
-scriptChecked :  ✔true
+scriptChecked :  ✘false
 */
 
 "use client";
@@ -84,13 +81,6 @@ import { MenuSiteAvailability } from "@/components/store/menus/MenuSiteAvailabil
 /* Types                                                               */
 /* ------------------------------------------------------------------ */
 
-/**
- * MenuShape : strict minimum lu par MenuTabs + SettingsSummary.
- * L'index signature `[extra: string]: unknown` accepte tout champ
- * supplémentaire du query (sections, brand, brandId, timestamps, etc.)
- * sans imposer leur typage exact — les sous-composants reçoivent un cast
- * vers leur type attendu.
- */
 type MenuShape = {
   readonly id: string;
   readonly workspaceId: string;
@@ -102,10 +92,6 @@ type MenuShape = {
   readonly [extra: string]: unknown;
 };
 
-// Types attendus par chaque sous-composant, extraits via Parameters<>.
-// On n'importe pas le type de prop explicitement : on dérive la prop `menu`
-// du composant lui-même, ce qui reste aligné automatiquement si le
-// composant change de signature.
 type MenuEditorProp = Parameters<typeof MenuEditor>[0];
 type MenuEditorMenu = MenuEditorProp["menu"];
 
@@ -134,11 +120,7 @@ const TABS: readonly TabDef[] = [
 /* Composant                                                           */
 /* ------------------------------------------------------------------ */
 
-export function MenuTabs({
-  menu,
-  workspaceSlug,
-  activeTab,
-}: MenuTabsProps) {
+export function MenuTabs({ menu, workspaceSlug, activeTab }: MenuTabsProps) {
   const slug = menu.slug ?? menu.MenuSlug ?? menu.id;
 
   return (
@@ -168,18 +150,14 @@ export function MenuTabs({
       </nav>
 
       <section className="min-w-0">
-        <ActiveTab
-          tab={activeTab}
-          menu={menu}
-          workspaceSlug={workspaceSlug}
-        />
+        <ActiveTab tab={activeTab} menu={menu} workspaceSlug={workspaceSlug} />
       </section>
     </>
   );
 }
 
 /* ------------------------------------------------------------------ */
-/* Switch d'onglet (Server Component interne au client boundary)       */
+/* Switch d'onglet                                                     */
 /* ------------------------------------------------------------------ */
 
 function ActiveTab({
@@ -197,7 +175,6 @@ function ActiveTab({
         <MenuEditor
           menu={menu as unknown as MenuEditorMenu}
           workspaceId={menu.workspaceId}
-          workspaceSlug={workspaceSlug}
           brandId={menu.brandId}
         />
       );
@@ -206,9 +183,7 @@ function ActiveTab({
       return <SettingsSummary menu={menu} />;
 
     case "preview":
-      return (
-        <MenuCustomerPreview menu={menu as unknown as PreviewMenu} />
-      );
+      return <MenuCustomerPreview menu={menu as unknown as PreviewMenu} />;
 
     case "sites":
       return (
@@ -219,7 +194,14 @@ function ActiveTab({
       );
 
     default:
-      return null;
+      // ?tab= inconnu → fallback sur l'éditeur
+      return (
+        <MenuEditor
+          menu={menu as unknown as MenuEditorMenu}
+          workspaceId={menu.workspaceId}
+          brandId={menu.brandId}
+        />
+      );
   }
 }
 
@@ -255,8 +237,8 @@ function SettingsSummary({ menu }: { readonly menu: MenuShape }) {
         <p className="mt-1 font-mono text-sm text-foreground">{slug}</p>
       </div>
       <p className="text-xs text-muted-foreground">
-        Pour modifier ces valeurs, utilisez le bouton « Modifier » dans
-        l&apos;en-tête.
+        Pour modifier ces valeurs (dont statut, période de validité et ordre
+        d&apos;affichage), utilisez le bouton « Modifier » dans l&apos;en-tête.
       </p>
     </div>
   );

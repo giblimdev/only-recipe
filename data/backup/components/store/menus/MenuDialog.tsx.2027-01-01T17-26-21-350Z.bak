@@ -1,0 +1,356 @@
+/*
+path :           components/store/menus/MenuDialog.tsx
+tag :            ["store", "menu", "dialog", "form", "client-component"]
+projectId :      <MiamMiamListo>
+type :           component
+generic :        false
+
+role :           Dialog de création/édition de menu. En mode create,
+                 sélectionne une enseigne (parmi brands) et appelle
+                 createMenu. En mode edit, appelle updateMenu.
+                 [FIX] envoie `menuSlug` (pas `slug`) et `menuId` (pas
+                 `id`) — aligné sur menuCreateSchema/menuUpdateSchema.
+                 [FIX] lit `res.data.menuSlug` (pas `slug`/`MenuSlug`)
+                 pour rediriger vers le détail.
+
+flow :           open → form → createMenu|updateMenu → toast → close
+                 → router.push détail (create) ou refresh (edit).
+
+ecosystem :      Menu = [
+                   "@/app/store/[workspaceSlug]/menus/[menuSlug]/page.tsx",
+                   "@/app/store/[workspaceSlug]/menus/page.tsx",
+                   "@/app/store/actions/menu-actions.ts",
+                   "@/components/store/menus/MenuArchiveDialog.tsx",
+                   "@/components/store/menus/MenuCustomerPreview.tsx",
+                   "@/components/store/menus/MenuDialog.tsx",
+                   "@/components/store/menus/MenuDuplicateDialog.tsx",
+                   "@/components/store/menus/MenuEditor.tsx",
+                   "@/components/store/menus/MenuFilters.tsx",
+                   "@/components/store/menus/MenuHeader.tsx",
+                   "@/components/store/menus/MenuItemCard.tsx",
+                   "@/components/store/menus/MenuItemDialog.tsx",
+                   "@/components/store/menus/MenuItemMarginPreview.tsx",
+                   "@/components/store/menus/MenuItemModifierEditor.tsx",
+                   "@/components/store/menus/MenuItemPricingFields.tsx",
+                   "@/components/store/menus/MenuItemRecipePicker.tsx",
+                   "@/components/store/menus/MenuSectionDialog.tsx",
+                   "@/components/store/menus/MenuSectionEditor.tsx",
+                   "@/components/store/menus/MenuSiteAvailability.tsx",
+                   "@/components/store/menus/MenuTable.tsx",
+                   "@/components/store/menus/MenuTabs.tsx",
+                   "@/lib/server/store/menus/queries.ts",
+                   "@/lib/validations/store/menu.ts",
+                 ]
+
+relatedFiles :   [
+                   "@/app/store/actions/menu-actions.ts",
+                   "@/components/store/menus/MenuHeader.tsx",
+                 ]
+
+imports :        [
+                   "react",
+                   "next/navigation",
+                   "sonner",
+                   "@/app/store/actions/menu-actions",
+                   "@/components/ui/button",
+                   "@/components/ui/dialog",
+                 ]
+
+exports :        ["MenuDialog", "MenuDialogProps", "MenuBrandOption"]
+
+useBy :          [
+                   "@/app/store/[workspaceSlug]/menus/page.tsx",
+                   "@/components/store/menus/MenuHeader.tsx",
+                 ]
+
+userStories :    ["*en tant que professionnel je veux créer ou modifier un menu"]
+
+status :         wip
+pathChecked :    ✔true
+metaDataChecked : ✔true
+scriptChecked :  ✘false
+*/
+
+"use client";
+
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { toast } from "sonner";
+
+import { createMenu, updateMenu } from "@/app/store/actions/menu-actions";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
+
+export type MenuBrandOption = {
+  readonly id: string;
+  readonly name: string;
+  readonly slug: string;
+};
+
+type MenuForEdit = {
+  readonly id: string;
+  readonly name: string;
+  readonly description: string | null;
+  readonly slug?: string;
+  readonly MenuSlug?: string;
+};
+
+export type MenuDialogProps =
+  | {
+      readonly mode: "create";
+      readonly workspaceId: string;
+      readonly workspaceSlug: string;
+      readonly brands: readonly MenuBrandOption[];
+      readonly trigger?: React.ReactElement;
+    }
+  | {
+      readonly mode: "edit";
+      readonly workspaceId: string;
+      readonly workspaceSlug: string;
+      readonly menu: MenuForEdit;
+      readonly trigger?: React.ReactElement;
+    };
+
+const FIELD_CLASS =
+  "h-10 w-full rounded-lg border border-border bg-card px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2";
+
+function slugify(s: string): string {
+  return s
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/(^-|-$)+/g, "")
+    .slice(0, 80);
+}
+
+export function MenuDialog(props: MenuDialogProps) {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [pending, setPending] = useState(false);
+
+  const isEdit = props.mode === "edit";
+  const initial = isEdit ? props.menu : null;
+
+  const [name, setName] = useState(initial?.name ?? "");
+  const [description, setDescription] = useState(initial?.description ?? "");
+  const [menuSlug, setMenuSlug] = useState(
+    initial?.MenuSlug ?? initial?.slug ?? "",
+  );
+  const [brandId, setBrandId] = useState(
+    props.mode === "create" ? (props.brands[0]?.id ?? "") : "",
+  );
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!name.trim()) {
+      toast.error("Le nom est requis");
+      return;
+    }
+
+    const finalSlug = menuSlug.trim() || slugify(name);
+
+    setPending(true);
+    try {
+      if (props.mode === "create") {
+        if (!brandId) {
+          toast.error("Sélectionnez une enseigne");
+          return;
+        }
+        const res = await createMenu({
+          workspaceId: props.workspaceId,
+          brandId,
+          name: name.trim(),
+          menuSlug: finalSlug,
+          description: description.trim() || null,
+        });
+        if (res.ok && res.data) {
+          toast.success("Menu créé");
+          setOpen(false);
+          const targetSlug = res.data.menuSlug;
+          if (targetSlug) {
+            router.push(`/store/${props.workspaceSlug}/menus/${targetSlug}`);
+          } else {
+            router.refresh();
+          }
+        } else if (!res.ok) {
+          toast.error(res.error);
+        }
+      } else {
+        const res = await updateMenu({
+          menuId: props.menu.id,
+          name: name.trim(),
+          menuSlug: finalSlug,
+          description: description.trim() || null,
+        });
+        if (res.ok) {
+          toast.success("Menu mis à jour");
+          setOpen(false);
+          router.refresh();
+        } else {
+          toast.error(res.error);
+        }
+      }
+    } finally {
+      setPending(false);
+    }
+  }
+
+  const triggerNode: React.ReactElement = props.trigger ?? (
+    <Button type="button" size="sm">
+      {isEdit ? "Modifier" : "Nouveau menu"}
+    </Button>
+  );
+
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger render={triggerNode} />
+      <DialogContent className="max-w-lg">
+        <DialogHeader>
+          <DialogTitle>
+            {isEdit ? `Modifier « ${props.menu.name} »` : "Nouveau menu"}
+          </DialogTitle>
+          <DialogDescription>
+            {isEdit
+              ? "Mettez à jour les paramètres du menu."
+              : "Créez une nouvelle carte pour l'une de vos enseignes."}
+          </DialogDescription>
+        </DialogHeader>
+
+        <form onSubmit={handleSubmit} className="space-y-4">
+          {props.mode === "create" ? (
+            <div className="space-y-1">
+              <label
+                htmlFor="menu-brand"
+                className="text-sm font-medium text-foreground"
+              >
+                Enseigne
+              </label>
+              <select
+                id="menu-brand"
+                value={brandId}
+                onChange={(e) => setBrandId(e.target.value)}
+                disabled={pending}
+                className={FIELD_CLASS}
+              >
+                {props.brands.length === 0 ? (
+                  <option value="">Aucune enseigne disponible</option>
+                ) : (
+                  props.brands.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.name}
+                    </option>
+                  ))
+                )}
+              </select>
+            </div>
+          ) : null}
+
+          <div className="space-y-1">
+            <label
+              htmlFor="menu-name"
+              className="text-sm font-medium text-foreground"
+            >
+              Nom *
+            </label>
+            <input
+              id="menu-name"
+              type="text"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              required
+              disabled={pending}
+              className={FIELD_CLASS}
+            />
+          </div>
+
+          <div className="space-y-1">
+            <label
+              htmlFor="menu-description"
+              className="text-sm font-medium text-foreground"
+            >
+              Description
+            </label>
+            <textarea
+              id="menu-description"
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              rows={2}
+              disabled={pending}
+              className="w-full rounded-lg border border-border bg-card px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+            />
+          </div>
+
+          <div className="space-y-1">
+            <label
+              htmlFor="menu-slug"
+              className="text-sm font-medium text-foreground"
+            >
+              Slug
+            </label>
+            <input
+              id="menu-slug"
+              type="text"
+              value={menuSlug}
+              onChange={(e) => setMenuSlug(e.target.value)}
+              placeholder={slugify(name) || "auto-généré"}
+              disabled={pending}
+              className={FIELD_CLASS}
+            />
+            <p className="text-xs text-muted-foreground">
+              Laissez vide pour auto-générer depuis le nom. Doit être unique
+              dans le workspace.
+            </p>
+          </div>
+
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setOpen(false)}
+              disabled={pending}
+            >
+              Annuler
+            </Button>
+            <Button type="submit" disabled={pending}>
+              {pending ? "Enregistrement…" : isEdit ? "Enregistrer" : "Créer"}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export default MenuDialog;
+/*
+1. MenuDialog.tsx — ✅ fonctionnel, 2 manques mineurs
+Ce qui est correct
+Mode create (brandId + brands) et mode edit (menuId) bien gérés.
+
+menuSlug (pas slug) et menuId (pas id) alignés sur les schémas Zod. ✅
+
+Redirection vers le détail après create (router.push), refresh après edit. ✅
+
+slugify() pour auto-générer le slug. ✅
+
+États pending / disabled / toast erreur. ✅
+
+Manques constatés (à ajouter dans ce fichier)
+#	Manque	Impact
+1	status non éditable dans le formulaire. menuCreateSchema accepte status (défaut ACTIVE), menuUpdateSchema accepte status. Or le dialog ne l'expose ni en create ni en edit. → Un menu créé est toujours ACTIVE, impossible de le passer INACTIVE depuis ce dialog.	Si tu veux créer un menu brouillon, impossible via ce dialog.
+2	validFrom / validUntil non exposés. menuCreateSchema / menuUpdateSchema acceptent ces dates. Le dialog ne les expose pas → impossible de planifier une validité de carte depuis l'UI.	Si tu veux gérer la période de validité, manquant.
+3	displayOrder non exposé. Accepté par les schémas, pas dans le dialog.	Mineur (peut être géré par reorderMenus).
+4	brandId non éditable en mode edit — logique (un menu ne change pas d'enseigne), mais pas de champ.	OK si voulu.
+5	Bug de state : en mode edit, brandId est initialisé à "" (car props.mode === "create" conditionne l'init). C'est OK car le select n'est pas rendu en edit. ✅ Pas de bug.	
+Verdict : MenuDialog est fonctionnel pour le CRUD de base (nom, description, slug, brand). Les manques (status, validFrom/Until, displayOrder) sont des enrichissements à décider. Si tu veux un CRUD menu complet aligné sur le schéma, il faut ajouter ces 3 champs au formulaire. Dis-moi si tu veux que je te renvoie MenuDialog complété.
+
+*/

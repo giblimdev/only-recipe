@@ -7,6 +7,8 @@ generic :        false
 
 role :           Actions stock : createStockMovement (IN/OUT/WASTE/ADJUSTMENT),
                  createProduction (délègue à recipes/production.ts).
+                 [FIX] UnauthorizedError importé depuis errors.ts
+                 (le barrel recipes/index.ts ne le ré-exporte pas).
 
 flow :           parse → session → garde workspace → service → revalidate.
 
@@ -30,6 +32,7 @@ ecosystem :      Stock = [
 relatedFiles :   [
                    "@/lib/server/store/recipes/production.ts",
                    "@/lib/validations/store/stock.ts",
+                   "@/lib/server/store/errors.ts",
                  ]
 
 imports :        [
@@ -39,6 +42,7 @@ imports :        [
                    "@/lib/validations/store/stock",
                    "@/lib/server/store/stock/movements",
                    "@/lib/server/store/workspaces/guards",
+                   "@/lib/server/store/errors",
                  ]
 
 exports :        ["createStockMovement", "createProduction"]
@@ -51,9 +55,9 @@ useBy :          [
 
 userStories :    ["*en tant que professionnel je veux enregistrer un mouvement de stock"]
 
-status :         planned
-pathChecked :    ✘false
-metaDataChecked : ✘false
+status :         wip
+pathChecked :    ✔true
+metaDataChecked : ✔true
 scriptChecked :  ✘false
 */
 
@@ -79,7 +83,7 @@ import {
   WorkspaceGuardError,
 } from "@/lib/server/store/workspaces/guards";
 
-import { UnauthorizedError } from "@/lib/server/store/recipes";
+import { UnauthorizedError } from "@/lib/server/store/errors";
 
 /* ------------------------------------------------------------------ */
 /* Types                                                               */

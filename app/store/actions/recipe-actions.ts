@@ -9,11 +9,22 @@ role :           Toutes les Server Actions du domaine recette.
                  Chaque action : parse Zod → session → garde tenant →
                  service → revalidatePath. Retourne un ActionResult
                  discriminé (jamais de throw).
+                 [FIX] imports UnauthorizedError / BrandNotFoundError /
+                 RecipeNotFoundError / UnitConversionError /
+                 RecipeCycleError / ActionResult / handleError depuis
+                 errors.ts (les barrel recipes/index.ts ne ré-exporte
+                 pas errors).
+                 [FIX] upsertRecipeStep revalidatePath sur recipeSlug.
+                 [FIX] archiveRecipe ajoute deletedAt.
+                 [FIX] ajout reorderRecipeComponents.
+                 [FIX] suppression du doublon upsertRecipeComponent :
+                 on conserve la version qui résout parent.workspaceId
+                 avant assertNoRecipeCycle.
 
 flow :           withAuth(session) → parse(input) → guards
-                 (assertBrandInWorkspace, assertMemberCanAccess*)
-                 → service (prisma + helpers) → revalidatePath
-                 → return { ok, data? } | { ok:false, error, code? }.
+                 (assertBrandInWorkspace, assertMemberCanAccess*) →
+                 service (prisma + helpers) → revalidatePath →
+                 return { ok, data? } | { ok:false, error, code? }.
 
 ecosystem :      Recipe = [
                    "@/app/store/[workspaceSlug]/recipes/[recipeSlug]/loading.tsx",
@@ -66,6 +77,7 @@ relatedFiles :   [
                    "@/lib/validations/store/recipe.ts",
                    "@/lib/validations/store/ingredient.ts",
                    "@/lib/server/store/recipes/index.ts",
+                   "@/lib/server/store/errors.ts",
                  ]
 
 imports :        [
@@ -76,6 +88,7 @@ imports :        [
                    "@/lib/validations/store/recipe",
                    "@/lib/validations/store/ingredient",
                    "@/lib/server/store/recipes",
+                   "@/lib/server/store/errors",
                  ]
 
 exports :        [
@@ -90,6 +103,7 @@ exports :        [
                    "reorderRecipeIngredients",
                    "upsertRecipeComponent",
                    "removeRecipeComponent",
+                   "reorderRecipeComponents",
                    "upsertRecipeStep",
                    "removeRecipeStep",
                    "reorderRecipeSteps",
@@ -117,9 +131,9 @@ useBy :          [
 
 userStories :    ["*en tant que professionnel je veux gérer mes recettes"]
 
-status :         planned
-pathChecked :    ✘false
-metaDataChecked : ✘false
+status :         wip
+pathChecked :    ✔true
+metaDataChecked : ✔true
 scriptChecked :  ✘false
 */
 
@@ -157,22 +171,19 @@ import {
   convertRecipeUnit,
   generateRecipeSlug,
   recalculateRecipeCost as recalculateRecipeCostService,
+  type RecipeUnit,
+  type AuthSession,
+} from "@/lib/server/store/recipes";
+
+import {
+  ActionResult,
   UnauthorizedError,
   BrandNotFoundError,
   RecipeNotFoundError,
   UnitConversionError,
   RecipeCycleError,
-  type RecipeUnit,
-  type AuthSession,
-} from "@/lib/server/store/recipes";
-
-/* ------------------------------------------------------------------ */
-/* Types                                                               */
-/* ------------------------------------------------------------------ */
-
-type ActionResult<T = void> =
-  | { ok: true; data?: T }
-  | { ok: false; error: string; code?: string };
+  handleError,
+} from "@/lib/server/store/errors";
 
 /* ------------------------------------------------------------------ */
 /* Helpers                                                             */
@@ -190,37 +201,6 @@ async function requireSession(): Promise<AuthSession> {
       name: session.user.name ?? null,
     },
   };
-}
-
-function handleError(error: unknown): {
-  ok: false;
-  error: string;
-  code?: string;
-} {
-  if (error instanceof z.ZodError) {
-    return {
-      ok: false,
-      error: error.issues[0]?.message ?? "Validation échouée",
-      code: "VALIDATION",
-    };
-  }
-  if (error instanceof UnitConversionError) {
-    return { ok: false, error: error.message, code: "UNIT_CONVERSION" };
-  }
-  if (error instanceof RecipeCycleError) {
-    return { ok: false, error: error.message, code: "CYCLE" };
-  }
-  if (error instanceof UnauthorizedError) {
-    return { ok: false, error: error.message, code: "UNAUTHORIZED" };
-  }
-  if (error instanceof BrandNotFoundError) {
-    return { ok: false, error: error.message, code: "BRAND_NOT_FOUND" };
-  }
-  if (error instanceof RecipeNotFoundError) {
-    return { ok: false, error: error.message, code: "RECIPE_NOT_FOUND" };
-  }
-  console.error("[recipe-action]", error);
-  return { ok: false, error: "Erreur interne", code: "INTERNAL" };
 }
 
 /* ------------------------------------------------------------------ */
@@ -472,6 +452,7 @@ export async function archiveRecipe(input: unknown): Promise<ActionResult> {
       where: { id: data.recipeId },
       data: {
         status: "ARCHIVED",
+        deletedAt: new Date(),
         updatedById: session.user.id,
       },
     });
@@ -740,8 +721,16 @@ export async function upsertRecipeComponent(
     await assertMemberCanAccessRecipe(session, data.parentRecipeId, "write");
     await assertRecipeInWorkspace(data.childRecipeId, "<unknown>");
 
+    const parent = await prisma.recipe.findUnique({
+      where: { id: data.parentRecipeId },
+      select: { workspaceId: true },
+    });
+    if (!parent) {
+      throw new RecipeNotFoundError(data.parentRecipeId, "<unknown>");
+    }
+
     await assertNoRecipeCycle(
-      "<derived>",
+      parent.workspaceId,
       data.parentRecipeId,
       data.childRecipeId,
     );
@@ -843,6 +832,57 @@ export async function removeRecipeComponent(
 }
 
 /* ------------------------------------------------------------------ */
+/* reorderRecipeComponents                                             */
+/* ------------------------------------------------------------------ */
+
+export async function reorderRecipeComponents(
+  input: unknown,
+): Promise<ActionResult> {
+  try {
+    const data = recipeReorderSchema.parse(input);
+    if (data.type !== "components") {
+      return {
+        ok: false,
+        error: "Type doit être 'components'",
+        code: "VALIDATION",
+      };
+    }
+    const session = await requireSession();
+
+    await assertMemberCanAccessRecipe(session, data.recipeId, "write");
+
+    const valid = await prisma.recipeComponent.findMany({
+      where: {
+        id: { in: data.orderedIds },
+        parentRecipeId: data.recipeId,
+      },
+      select: { id: true },
+    });
+    if (valid.length !== data.orderedIds.length) {
+      return {
+        ok: false,
+        error: "Certains IDs n'appartiennent pas à la recette",
+        code: "VALIDATION",
+      };
+    }
+
+    await prisma.$transaction(
+      data.orderedIds.map((id, index) =>
+        prisma.recipeComponent.update({
+          where: { id },
+          data: { displayOrder: index },
+        }),
+      ),
+    );
+
+    revalidatePath("/store/[workspaceSlug]/recipes", "page");
+    return { ok: true };
+  } catch (error) {
+    return handleError(error);
+  }
+}
+
+/* ------------------------------------------------------------------ */
 /* upsertRecipeStep                                                    */
 /* ------------------------------------------------------------------ */
 
@@ -854,6 +894,14 @@ export async function upsertRecipeStep(
     const session = await requireSession();
 
     await assertMemberCanAccessRecipe(session, data.recipeId, "write");
+
+    const recipe = await prisma.recipe.findUnique({
+      where: { id: data.recipeId },
+      select: { recipeSlug: true },
+    });
+    if (!recipe) {
+      throw new RecipeNotFoundError(data.recipeId, "<unknown>");
+    }
 
     const step = data.id
       ? await prisma.recipeStep.update({
@@ -881,7 +929,10 @@ export async function upsertRecipeStep(
           select: { id: true },
         });
 
-    revalidatePath(`/store/[workspaceSlug]/recipes/${data.recipeId}`, "page");
+    revalidatePath(
+      `/store/[workspaceSlug]/recipes/${recipe.recipeSlug}`,
+      "page",
+    );
     return { ok: true, data: step };
   } catch (error) {
     return handleError(error);
@@ -932,6 +983,18 @@ export async function reorderRecipeSteps(
     const session = await requireSession();
 
     await assertMemberCanAccessRecipe(session, data.recipeId, "write");
+
+    const valid = await prisma.recipeStep.findMany({
+      where: { id: { in: data.orderedIds }, recipeId: data.recipeId },
+      select: { id: true },
+    });
+    if (valid.length !== data.orderedIds.length) {
+      return {
+        ok: false,
+        error: "Certains IDs n'appartiennent pas à la recette",
+        code: "VALIDATION",
+      };
+    }
 
     await prisma.$transaction(
       data.orderedIds.map((id, index) =>

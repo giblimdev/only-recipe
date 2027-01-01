@@ -8,12 +8,17 @@ generic :        false
 role :           Actions team : createTeam, updateTeam, archiveTeam,
                  upsertTeamMember, removeTeamMember, attachTeamBrand,
                  detachTeamBrand.
+                 [FIX] UnauthorizedError importé depuis errors.ts
+                 (le barrel recipes/index.ts ne le ré-exporte pas).
 
 flow :           parse → session → garde workspace → service → revalidate.
 
 ecosystem :      Team = [ ... voir validation team.ts ... ]
 
-relatedFiles :   ["@/lib/server/store/teams/queries.ts"]
+relatedFiles :   [
+                   "@/lib/server/store/teams/queries.ts",
+                   "@/lib/server/store/errors.ts",
+                 ]
 
 imports :        [
                    "next/cache",
@@ -22,6 +27,7 @@ imports :        [
                    "@/lib/prisma",
                    "@/lib/validations/store/team",
                    "@/lib/server/store/workspaces/guards",
+                   "@/lib/server/store/errors",
                  ]
 
 exports :        [
@@ -42,9 +48,9 @@ useBy :          [
 
 userStories :    ["*en tant que professionnel je veux gérer mes équipes"]
 
-status :         planned
-pathChecked :    ✘false
-metaDataChecked : ✘false
+status :         wip
+pathChecked :    ✔true
+metaDataChecked : ✔true
 scriptChecked :  ✘false
 */
 
@@ -68,7 +74,7 @@ import {
   assertMembershipActive,
   WorkspaceGuardError,
 } from "@/lib/server/store/workspaces/guards";
-import { UnauthorizedError } from "@/lib/server/store/recipes";
+import { UnauthorizedError } from "@/lib/server/store/errors";
 
 /* ------------------------------------------------------------------ */
 /* Types                                                               */

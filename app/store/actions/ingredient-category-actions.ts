@@ -10,6 +10,8 @@ role :           Actions CRUD et import en bloc des catégories
                  connecté uniquement (guard superadmin à ajouter plus tard).
                  Import : upsert par id (globales uniquement), sinon par
                  (workspaceId=null, name). Aucune suppression.
+                 [FIX] UnauthorizedError importé depuis errors.ts
+                 (le barrel recipes/index.ts ne le ré-exporte pas).
 
 flow :           parse → session → (membership si workspaceId non-null)
                  → prisma → revalidate.
@@ -19,6 +21,7 @@ ecosystem :      Ingredient = [ ... identique à ingredient-actions.ts ... ]
 relatedFiles :   [
                    "@/lib/validations/store/ingredient-category.ts",
                    "@/lib/server/store/ingredients/queries.ts",
+                   "@/lib/server/store/errors.ts",
                  ]
 
 imports :        [
@@ -28,7 +31,7 @@ imports :        [
                    "@/lib/prisma",
                    "@/lib/validations/store/ingredient-category",
                    "@/lib/server/store/workspaces/guards",
-                   "@/lib/server/store/recipes",
+                   "@/lib/server/store/errors",
                  ]
 
 exports :        [
@@ -46,9 +49,9 @@ useBy :          [
 
 userStories :    ["*en tant que superadmin je veux gérer les catégories d'ingrédients"]
 
-status :         planned
-pathChecked :    ✘false
-metaDataChecked : ✘false
+status :         wip
+pathChecked :    ✔true
+metaDataChecked : ✔true
 scriptChecked :  ✘false
 */
 
@@ -71,7 +74,7 @@ import {
   assertMembershipActive,
   WorkspaceGuardError,
 } from "@/lib/server/store/workspaces/guards";
-import { UnauthorizedError } from "@/lib/server/store/recipes";
+import { UnauthorizedError } from "@/lib/server/store/errors";
 
 /* ------------------------------------------------------------------ */
 /* Types                                                               */

@@ -29,7 +29,7 @@ relatedFiles :   [
 
 imports :        [
                    "zod",
-                   "@prisma/client",
+                   "@/lib/generated/prisma/client",
                    "@/lib/server/store/workspaces/guards",
                  ]
 
@@ -47,6 +47,7 @@ useBy :          [
                    "@/app/store/actions/brand-actions.ts",
                    "@/app/store/actions/ingredient-actions.ts",
                    "@/app/store/actions/menu-actions.ts",
+                   "@/app/store/actions/menu-picker-actions.ts",
                    "@/app/store/actions/modifier-actions.ts",
                    "@/app/store/actions/recipe-actions.ts",
                    "@/app/store/actions/site-actions.ts",
@@ -54,9 +55,9 @@ useBy :          [
 
 userStories :    ["*en tant que développeur je veux un traitement d'erreur uniforme dans les Server Actions"]
 
-status :         planned
-pathChecked :    ✘false
-metaDataChecked : ✘false
+status :         wip
+pathChecked :    ✔true
+metaDataChecked : ✔true
 scriptChecked :  ✘false
 */
 

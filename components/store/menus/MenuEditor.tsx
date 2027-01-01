@@ -9,13 +9,16 @@ role :           Éditeur principal du menu : liste des sections
                  réordonnables, chacune rendue par MenuSectionEditor.
                  Bouton « Ajouter une section » qui ouvre
                  MenuSectionDialog (création).
+                 [FIX] reorderMenuSections reçoit { menuId, type,
+                 orderedIds } (aligné sur menuReorderSchema).
+                 [FIX] workspaceSlug retiré des props (inutilisé).
 
 flow :           menu → sections triées par displayOrder →
                  MenuSectionEditor[] ; réordonnancement via up/down →
                  reorderMenuSections → refresh ; ajout →
                  MenuSectionDialog (create) → refresh.
 
-ecosystem :      Menu = [ ... identique à menus/page.tsx ... ]
+ecosystem :      Menu = [ ... identique à lib/validations/store/menu.ts ... ]
 
 relatedFiles :   [
                    "@/app/store/actions/menu-actions.ts",
@@ -43,7 +46,7 @@ userStories :    ["*en tant que professionnel je veux organiser les sections de 
 status :         wip
 pathChecked :    ✔true
 metaDataChecked : ✔true
-scriptChecked :  ✔true
+scriptChecked :  ✘false
 */
 
 "use client";
@@ -71,7 +74,6 @@ type MenuShape = {
 export type MenuEditorProps = {
   readonly menu: MenuShape;
   readonly workspaceId: string;
-  readonly workspaceSlug: string;
   readonly brandId: string;
 };
 
@@ -101,10 +103,8 @@ export function MenuEditor({
     try {
       const res = await reorderMenuSections({
         menuId: menu.id,
-        sections: reordered.map((s, i) => ({
-          id: s.id,
-          displayOrder: i,
-        })),
+        type: "sections",
+        orderedIds: reordered.map((s) => s.id),
       });
       if (res.ok) {
         router.refresh();

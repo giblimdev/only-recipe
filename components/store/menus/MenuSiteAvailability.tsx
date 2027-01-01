@@ -14,13 +14,41 @@ role :           Affectation aux sites avec SiteMenuItem (disponibilité
 
                  Charge les sites via listSitesForMenu. Les overrides
                  existants sont lus depuis menu.items[].siteOverrides.
+                 [FIX] res.data ?? [] + res.data[0] → sites[0].
+                 [FIX] setLoading(true) retiré de l'effect (React 19 :
+                 setState synchrone dans useEffect interdit). loading
+                 est initialisé à true dans useState.
 
 flow :           mount → listSitesForMenu(workspaceId, brandId) →
                  select site → items du menu avec overrides courants →
                  toggle/override → upsertSiteMenuItem par ligne →
                  refresh.
 
-ecosystem :      Menu = [ ... identique à menus/page.tsx ... ]
+ecosystem :      Menu = [
+                   "@/app/store/[workspaceSlug]/menus/[menuSlug]/page.tsx",
+                   "@/app/store/[workspaceSlug]/menus/page.tsx",
+                   "@/app/store/actions/menu-actions.ts",
+                   "@/components/store/menus/MenuArchiveDialog.tsx",
+                   "@/components/store/menus/MenuCustomerPreview.tsx",
+                   "@/components/store/menus/MenuDialog.tsx",
+                   "@/components/store/menus/MenuDuplicateDialog.tsx",
+                   "@/components/store/menus/MenuEditor.tsx",
+                   "@/components/store/menus/MenuFilters.tsx",
+                   "@/components/store/menus/MenuHeader.tsx",
+                   "@/components/store/menus/MenuItemCard.tsx",
+                   "@/components/store/menus/MenuItemDialog.tsx",
+                   "@/components/store/menus/MenuItemMarginPreview.tsx",
+                   "@/components/store/menus/MenuItemModifierEditor.tsx",
+                   "@/components/store/menus/MenuItemPricingFields.tsx",
+                   "@/components/store/menus/MenuItemRecipePicker.tsx",
+                   "@/components/store/menus/MenuSectionDialog.tsx",
+                   "@/components/store/menus/MenuSectionEditor.tsx",
+                   "@/components/store/menus/MenuSiteAvailability.tsx",
+                   "@/components/store/menus/MenuTable.tsx",
+                   "@/components/store/menus/MenuTabs.tsx",
+                   "@/lib/server/store/menus/queries.ts",
+                   "@/lib/validations/store/menu.ts",
+                 ]
 
 relatedFiles :   [
                    "@/app/store/actions/menu-actions.ts",
@@ -48,7 +76,7 @@ userStories :    ["*en tant que professionnel je veux définir la disponibilité
 status :         wip
 pathChecked :    ✔true
 metaDataChecked : ✔true
-scriptChecked :  ✔true
+scriptChecked :  ✘false
 */
 
 "use client";
@@ -110,14 +138,14 @@ export function MenuSiteAvailability({
 
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
 
     listSitesForMenu(menu.workspaceId, menu.brandId)
       .then((res) => {
         if (cancelled) return;
         if (res.ok) {
-          setSites(res.data);
-          if (res.data[0]) setSiteId(res.data[0].id);
+          const list = res.data ?? [];
+          setSites(list);
+          if (list[0]) setSiteId(list[0].id);
         } else {
           setSites([]);
           toast.error(res.error);
@@ -150,9 +178,7 @@ export function MenuSiteAvailability({
   if (loading) {
     return (
       <div className="rounded-2xl border border-border/60 bg-card p-8 text-center">
-        <p className="text-sm text-muted-foreground">
-          Chargement des sites…
-        </p>
+        <p className="text-sm text-muted-foreground">Chargement des sites…</p>
       </div>
     );
   }
@@ -249,19 +275,12 @@ function SiteItemRow({
   };
   readonly siteId: string;
   readonly pending: boolean;
-  readonly onSave: (
-    isAvailable: boolean,
-    priceOverride: number | null,
-  ) => void;
+  readonly onSave: (isAvailable: boolean, priceOverride: number | null) => void;
 }) {
   const existing = item.siteOverrides?.find((o) => o.siteId === siteId);
-  const [isAvailable, setIsAvailable] = useState(
-    existing?.isAvailable ?? true,
-  );
+  const [isAvailable, setIsAvailable] = useState(existing?.isAvailable ?? true);
   const [priceOverride, setPriceOverride] = useState(
-    existing?.priceOverride != null
-      ? String(existing.priceOverride)
-      : "",
+    existing?.priceOverride != null ? String(existing.priceOverride) : "",
   );
 
   const parsedOverride =

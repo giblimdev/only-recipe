@@ -8,9 +8,10 @@ generic:         false
 role:            Configuration et rendu de la navigation du Workspace.
                  Expose NAVIGATION_GROUPS (source de vérité des entrées) et
                  NavigationGroups (variantes sidebar verticale et mobile
-                 horizontale). Inclut le groupe Organisation (Marques,
-                 Établissements, Équipes). Server Component de présentation,
-                 sans logique métier.
+                 horizontale).
+                 [FIX] Ajout de l'entrée « Aide » dans le groupe
+                 Administration (page /store/[workspaceSlug]/help
+                 existait mais était orpheline).
 
 flow:            NavigationGroups({ workspaceSlug, variant }) → basePath
                  /store/[workspaceSlug] → map sur NAVIGATION_GROUPS → rendu
@@ -29,7 +30,7 @@ ecosystem:       Workspace = [
 relatedFiles:    ["@/components/store/workspaces/WorkspaceSidebar.tsx",
                   "@/components/store/workspaces/StoreWorkspaceShell.tsx"]
 imports:         ["next/link (Link)",
-                  "lucide-react (ArrowLeftRight, ArrowUpRight, Boxes, ClipboardList, CookingPot, LayoutDashboard, MapPin, Package, Settings2, Tags, Users, Warehouse, LucideIcon)"]
+                  "lucide-react (ArrowLeftRight, ArrowUpRight, Boxes, ClipboardList, CookingPot, HelpCircle, LayoutDashboard, MapPin, Package, Settings2, Tags, Users, Warehouse, LucideIcon)"]
 exports:         ["NAVIGATION_GROUPS", "NavigationGroups", "NavigationGroup", "NavigationItem"]
 
 useBy:           ["@/components/store/workspaces/WorkspaceSidebar.tsx",
@@ -37,10 +38,11 @@ useBy:           ["@/components/store/workspaces/WorkspaceSidebar.tsx",
 
 userStories:     ["*en tant que professionnel je veux retrouver les modules de gestion depuis toutes les pages",
                   "*en tant que professionnel je veux accéder aux marques, établissements et équipes depuis la navigation",
-                  "*en tant que professionnel je veux une navigation responsive"]
+                  "*en tant que professionnel je veux une navigation responsive",
+                  "*en tant que professionnel je veux accéder à l'aide depuis la navigation"]
 status:          wip
-pathChecked:     ✘false
-metaDataChecked: ✘false
+pathChecked:     ✔true
+metaDataChecked: ✔true
 scriptChecked:   ✘false
 */
 
@@ -51,6 +53,7 @@ import {
   Boxes,
   ClipboardList,
   CookingPot,
+  HelpCircle,
   LayoutDashboard,
   MapPin,
   Package,
@@ -107,7 +110,10 @@ export const NAVIGATION_GROUPS: readonly NavigationGroup[] = [
   },
   {
     label: "Administration",
-    items: [{ label: "Paramètres", href: "/settings", icon: Settings2 }],
+    items: [
+      { label: "Paramètres", href: "/settings", icon: Settings2 },
+      { label: "Aide", href: "/help", icon: HelpCircle },
+    ],
   },
 ];
 

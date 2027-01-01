@@ -31,14 +31,14 @@ relatedFiles :   [
                    "@/lib/auth/session.ts",
                    "@/lib/prisma.ts",
                    "@/lib/server/store/workspaces/guards.ts",
-                   "@/lib/server/store/recipes/index.ts",
+                   "@/lib/server/store/errors.ts",
                  ]
 
 imports :        [
                    "@/lib/auth/session",
                    "@/lib/prisma",
                    "@/lib/server/store/workspaces/guards",
-                   "@/lib/server/store/recipes",
+                   "@/lib/server/store/errors",
                  ]
 
 exports :        [
@@ -61,26 +61,23 @@ userStories :    ["*en tant que professionnel je veux choisir recettes et groupe
 status :         wip
 pathChecked :    ✔true
 metaDataChecked : ✔true
-scriptChecked :  ✔true
+scriptChecked :  ✘false
 */
 
 "use server";
 
 import { getSession } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
+import { assertMembershipActive } from "@/lib/server/store/workspaces/guards";
 import {
-  assertMembershipActive,
-  WorkspaceGuardError,
-} from "@/lib/server/store/workspaces/guards";
-import { UnauthorizedError } from "@/lib/server/store/recipes";
+  ActionResult,
+  UnauthorizedError,
+  handleError,
+} from "@/lib/server/store/errors";
 
 /* ------------------------------------------------------------------ */
 /* Types                                                               */
 /* ------------------------------------------------------------------ */
-
-type ActionResult<T> =
-  | { ok: true; data: T }
-  | { ok: false; error: string; code?: string };
 
 export type PickerRecipeForMenu = {
   readonly id: string;
@@ -107,21 +104,8 @@ export type PickerSiteForMenu = {
 };
 
 /* ------------------------------------------------------------------ */
-/* Error handling                                                      */
+/* Helpers                                                             */
 /* ------------------------------------------------------------------ */
-
-function handleError(
-  error: unknown,
-): { ok: false; error: string; code?: string } {
-  if (error instanceof UnauthorizedError) {
-    return { ok: false, error: error.message, code: "UNAUTHORIZED" };
-  }
-  if (error instanceof WorkspaceGuardError) {
-    return { ok: false, error: error.message, code: error.code };
-  }
-  console.error("[menu-picker-action]", error);
-  return { ok: false, error: "Erreur interne", code: "INTERNAL" };
-}
 
 async function requireWorkspaceAccess(workspaceId: string): Promise<void> {
   const session = await getSession();

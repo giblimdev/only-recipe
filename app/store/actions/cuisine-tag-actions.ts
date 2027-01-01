@@ -9,6 +9,8 @@ role :           Actions CRUD et import en bloc des tags de cuisine
                  (référentiel global). Suppression dure. Contrôle :
                  utilisateur connecté uniquement. Import : upsert par
                  id, sinon par (name|slug). Aucune suppression.
+                 [FIX] UnauthorizedError importé depuis errors.ts
+                 (le barrel recipes/index.ts ne le ré-exporte pas).
 
 flow :           parse → session → prisma → revalidate.
 
@@ -21,6 +23,7 @@ ecosystem :      Admin = [
 relatedFiles :   [
                    "@/lib/validations/store/cuisine-tag.ts",
                    "@/lib/server/store/cuisine-tags/queries.ts",
+                   "@/lib/server/store/errors.ts",
                  ]
 
 imports :        [
@@ -28,7 +31,7 @@ imports :        [
                    "@/lib/auth/session",
                    "@/lib/prisma",
                    "@/lib/validations/store/cuisine-tag",
-                   "@/lib/server/store/recipes",
+                   "@/lib/server/store/errors",
                  ]
 
 exports :        [
@@ -46,9 +49,9 @@ useBy :          [
 
 userStories :    ["*en tant que superadmin je veux gérer les tags de cuisine"]
 
-status :         planned
-pathChecked :    ✘false
-metaDataChecked : ✘false
+status :         wip
+pathChecked :    ✔true
+metaDataChecked : ✔true
 scriptChecked :  ✘false
 */
 
@@ -67,7 +70,7 @@ import {
   cuisineTagImportSchema,
 } from "@/lib/validations/store/cuisine-tag";
 
-import { UnauthorizedError } from "@/lib/server/store/recipes";
+import { UnauthorizedError } from "@/lib/server/store/errors";
 
 type ActionResult<T = void> =
   | { ok: true; data?: T }

@@ -9,13 +9,13 @@ role:            Registre statique des outils Genesis. Source de vérité
                  unique pour la page hub /genesis et la navigation. Chaque
                  outil expose href, titre, catégorie, icône, rôle, mécanisme,
                  entrées/sorties, nature, dépendances ET un statut "ready"
-                 | "planned". Les outils "planned" ne sont pas liés (évite
-                 les 404). History est ajouté en "ready" car il fait partie
-                 du flux Create Files (consulter/restaurer les backups).
+                 | "planned". Ajoute l'outil "Lister les fichiers" (catégorie
+                 Fichiers, ready) qui liste les fichiers du projet avec
+                 exclusions en mémoire et sortie texte copiable pour IA.
 
 flow:            GENESIS_TOOLS (const) → consommé par app/genesis/page.tsx
-                 (filtré : carte cliquable si ready, carte désactivée si
-                 planned) et par data/nav.ts (navigation).
+                 (carte cliquable si ready, désactivée si planned) et par
+                 data/nav.ts (navigation).
 
 ecosystem:       Genesis = [
                    "@/app/genesis/actions/createFile.ts",
@@ -34,6 +34,9 @@ ecosystem:       Genesis = [
                    "@/app/genesis/lib/header-templates.ts",
                    "@/app/genesis/lib/script-integrity.ts",
                    "@/app/genesis/lib/tools.ts",
+                   "@/app/genesis/list-files/ExclusionsManager.tsx",
+                   "@/app/genesis/list-files/FilesListView.tsx",
+                   "@/app/genesis/list-files/page.tsx",
                    "@/app/genesis/page.tsx",
                    "@/app/genesis/read-files/ReadFilesView.tsx",
                    "@/app/genesis/read-files/page.tsx",
@@ -46,7 +49,8 @@ useBy:           ["@/app/genesis/page.tsx"]
 
 userStories:     ["*en tant que développeur je veux une source unique pour les outils Genesis",
                   "*en tant qu'utilisateur je veux consulter l'historique des backups",
-                  "*en tant qu'utilisateur je ne veux pas tomber sur des 404 en cliquant sur un outil"]
+                  "*en tant qu'utilisateur je ne veux pas tomber sur des 404 en cliquant sur un outil",
+                  "*en tant que développeur je veux lister les fichiers du projet pour une IA"]
 status:          wip
 pathChecked:     ✔true
 metaDataChecked: ✘false
@@ -56,6 +60,7 @@ import type { LucideIcon } from "lucide-react";
 import {
   FilePlus2,
   FileSearch,
+  FolderSearch,
   FilePenLine,
   History as HistoryIcon,
   ListChecks,
@@ -150,6 +155,32 @@ export const GENESIS_TOOLS: GenesisTool[] = [
       "@/app/genesis/lib/exclusions.ts",
       "@/app/genesis/lib/header-parser.ts",
       "@/app/genesis/components/RootFsPicker.tsx",
+    ],
+  },
+  {
+    href: "/genesis/list-files",
+    title: "Lister les fichiers",
+    description:
+      "Lister les fichiers du projet, exclure le bruit (node_modules, .agents, .claude, .windsurf, lib/generated…), sortie texte éditable à copier pour une IA.",
+    category: "Fichiers",
+    icon: FolderSearch,
+    status: "ready",
+    role: "Produire une liste propre des fichiers du projet (un chemin par ligne), filtrée par une liste d'exclusions gérée en mémoire, prête à coller dans un prompt IA. Aucune persistance.",
+    how: "Server Component lit listProjectFiles() ; le client applique les exclusions (dossier, chemin exact, glob *.ext), permet d'ajouter/modifier/supprimer des exclusions via ExclusionsManager, affiche la liste filtrée et un textarea éditable avec bouton Copier.",
+    input: [
+      "Liste des fichiers du projet (serveur)",
+      "Exclusions par défaut (node_modules, .agents, .claude, .windsurf, lib/generated, .next, .git, dist, build, *.lock…)",
+      "Ajouts/modifications d'exclusions en mémoire",
+    ],
+    output: [
+      "Liste filtrée des chemins (un par ligne)",
+      "Texte éditable copiable pour IA",
+    ],
+    produces: "check",
+    dependsOn: [
+      "@/app/genesis/lib/fs-utils.ts",
+      "@/app/genesis/list-files/ExclusionsManager.tsx",
+      "@/app/genesis/list-files/FilesListView.tsx",
     ],
   },
   {

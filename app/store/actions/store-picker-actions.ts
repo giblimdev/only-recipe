@@ -14,6 +14,8 @@ role :           Server Actions de sélection (pickers/combobox) pour
                  Ces actions remplacent les inline "use server" qui ne
                  sont pas autorisées dans un Client Component (Turbopack
                  refuse, et Prisma est tiré dans le bundle client).
+                 [FIX] UnauthorizedError importé depuis errors.ts
+                 (le barrel recipes/index.ts ne le ré-exporte pas).
 
 flow :           composant client useEffect → action(workspaceId, …) →
                  assertMembershipActive → prisma.findMany → ActionResult.
@@ -31,13 +33,14 @@ relatedFiles :   [
                    "@/lib/prisma.ts",
                    "@/lib/server/store/workspaces/guards.ts",
                    "@/lib/server/store/recipes/index.ts",
+                   "@/lib/server/store/errors.ts",
                  ]
 
 imports :        [
                    "@/lib/auth/session",
                    "@/lib/prisma",
                    "@/lib/server/store/workspaces/guards",
-                   "@/lib/server/store/recipes",
+                   "@/lib/server/store/errors",
                  ]
 
 exports :        [
@@ -74,7 +77,7 @@ import {
   assertMembershipActive,
   WorkspaceGuardError,
 } from "@/lib/server/store/workspaces/guards";
-import { UnauthorizedError } from "@/lib/server/store/recipes";
+import { UnauthorizedError } from "@/lib/server/store/errors";
 
 /* ------------------------------------------------------------------ */
 /* Types                                                               */

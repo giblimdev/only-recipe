@@ -13,6 +13,8 @@ role :           Actions ingrédient : createIngredient, updateIngredient,
                  exportIngredientsJson, importIngredientsJson.
                  createIngredient crée les liens de catégorie dans la
                  même opération (création imbriquée Prisma, atomique).
+                 [FIX] UnauthorizedError importé depuis errors.ts
+                 (le barrel recipes/index.ts ne le ré-exporte pas).
 
 flow :           parse → session → garde workspace → service → revalidate.
 
@@ -22,6 +24,7 @@ relatedFiles :   [
                    "@/lib/server/store/ingredients/queries.ts",
                    "@/lib/server/store/recipes/slug.ts",
                    "@/lib/validations/store/ingredient.ts",
+                   "@/lib/server/store/errors.ts",
                  ]
 
 imports :        [
@@ -33,6 +36,7 @@ imports :        [
                    "@/lib/server/store/ingredients/queries",
                    "@/lib/server/store/recipes/slug",
                    "@/lib/server/store/workspaces/guards",
+                   "@/lib/server/store/errors",
                  ]
 
 exports :        [
@@ -61,9 +65,9 @@ useBy :          [
 
 userStories :    ["*en tant que professionnel je veux gérer mes ingrédients"]
 
-status :         planned
-pathChecked :    ✘false
-metaDataChecked : ✘false
+status :         wip
+pathChecked :    ✔true
+metaDataChecked : ✔true
 scriptChecked :  ✘false
 */
 
@@ -88,7 +92,7 @@ import {
   assertMembershipActive,
   WorkspaceGuardError,
 } from "@/lib/server/store/workspaces/guards";
-import { UnauthorizedError } from "@/lib/server/store/recipes";
+import { UnauthorizedError } from "@/lib/server/store/errors";
 
 /* ------------------------------------------------------------------ */
 /* Types                                                               */

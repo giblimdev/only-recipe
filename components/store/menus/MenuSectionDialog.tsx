@@ -7,11 +7,11 @@ generic :        false
 
 role :           Dialog de création/édition d'une section de menu.
                  Appelle upsertMenuSection.
-                 [FIX] `trigger?: React.ReactElement` (au lieu de
-                 ReactNode) — DialogTrigger render exige un ReactElement
-                 (Base UI). Les appelants qui passent un élément JSX
-                 restent compatibles ; ceux qui passent une string
-                 doivent wrapper dans un <span>.
+                 [FIX] description envoyée `null` (et non `undefined`)
+                 pour permettre l'effacement en edit.
+                 [FIX] `id` envoyé uniquement en edit.
+                 [FIX] toggle `isActive` (« Section active ») ajouté
+                 (create + edit), envoyé à upsertMenuSection.
 
 flow :           mode create|edit → form → upsertMenuSection → toast +
                  router.refresh() + close.
@@ -69,7 +69,7 @@ userStories :    ["*en tant que professionnel je veux créer ou modifier une sec
 status :         wip
 pathChecked :    ✔true
 metaDataChecked : ✔true
-scriptChecked :  ✔true
+scriptChecked :  ✘false
 */
 
 "use client";
@@ -97,12 +97,8 @@ export type MenuSectionDialogProps = {
     readonly id: string;
     readonly name: string;
     readonly description: string | null;
+    readonly isActive?: boolean;
   };
-  /**
-   * [FIX] ReactElement (au lieu de ReactNode) — DialogTrigger render
-   * exige un élément. Les appelants qui passaient une string doivent
-   * wrapper dans un <span>{...}</span>.
-   */
   readonly trigger?: React.ReactElement;
 };
 
@@ -121,9 +117,8 @@ export function MenuSectionDialog({
 
   const isEdit = mode === "edit" && section != null;
   const [name, setName] = useState(section?.name ?? "");
-  const [description, setDescription] = useState(
-    section?.description ?? "",
-  );
+  const [description, setDescription] = useState(section?.description ?? "");
+  const [isActive, setIsActive] = useState(section?.isActive ?? true);
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
@@ -138,7 +133,8 @@ export function MenuSectionDialog({
         ...(isEdit && section ? { id: section.id } : {}),
         menuId,
         name: name.trim(),
-        description: description.trim() || undefined,
+        description: description.trim() || null,
+        isActive,
       });
       if (res.ok) {
         toast.success(isEdit ? "Section mise à jour" : "Section créée");
@@ -152,12 +148,11 @@ export function MenuSectionDialog({
     }
   }
 
-  const triggerNode: React.ReactElement =
-    trigger ?? (
-      <Button type="button" size="sm" variant={isEdit ? "ghost" : "default"}>
-        {isEdit ? "Modifier" : "Ajouter une section"}
-      </Button>
-    );
+  const triggerNode: React.ReactElement = trigger ?? (
+    <Button type="button" size="sm" variant={isEdit ? "ghost" : "default"}>
+      {isEdit ? "Modifier" : "Ajouter une section"}
+    </Button>
+  );
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -212,6 +207,17 @@ export function MenuSectionDialog({
             />
           </div>
 
+          <label className="flex cursor-pointer items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={isActive}
+              onChange={(e) => setIsActive(e.target.checked)}
+              disabled={pending}
+              className="size-4 rounded border-border"
+            />
+            <span className="text-foreground">Section active</span>
+          </label>
+
           <DialogFooter>
             <Button
               type="button"
@@ -222,11 +228,7 @@ export function MenuSectionDialog({
               Annuler
             </Button>
             <Button type="submit" disabled={pending}>
-              {pending
-                ? "Enregistrement…"
-                : isEdit
-                  ? "Enregistrer"
-                  : "Créer"}
+              {pending ? "Enregistrement…" : isEdit ? "Enregistrer" : "Créer"}
             </Button>
           </DialogFooter>
         </form>

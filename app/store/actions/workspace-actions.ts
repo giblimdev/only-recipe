@@ -8,12 +8,17 @@ generic :        false
 role :           Actions workspace : createWorkspace (transaction Workspace
                  + Settings + Membership OWNER), updateWorkspace,
                  archiveWorkspace, updateSettings.
+                 [FIX] UnauthorizedError importé depuis errors.ts
+                 (le barrel recipes/index.ts ne le ré-exporte pas).
 
 flow :           parse → session → service → revalidate.
 
 ecosystem :      Workspace = [ ... voir validation workspace.ts ... ]
 
-relatedFiles :   ["@/lib/server/store/workspaces/queries.ts"]
+relatedFiles :   [
+                   "@/lib/server/store/workspaces/queries.ts",
+                   "@/lib/server/store/errors.ts",
+                 ]
 
 imports :        [
                    "next/cache",
@@ -22,6 +27,7 @@ imports :        [
                    "@/lib/prisma",
                    "@/lib/validations/store/workspace",
                    "@/lib/server/store/workspaces/guards",
+                   "@/lib/server/store/errors",
                  ]
 
 exports :        [
@@ -40,9 +46,9 @@ useBy :          [
 
 userStories :    ["*en tant que professionnel je veux créer et gérer mon workspace"]
 
-status :         planned
-pathChecked :    ✘false
-metaDataChecked : ✘false
+status :         wip
+pathChecked :    ✔true
+metaDataChecked : ✔true
 scriptChecked :  ✘false
 */
 
@@ -65,7 +71,7 @@ import {
   assertRole,
   WorkspaceGuardError,
 } from "@/lib/server/store/workspaces/guards";
-import { UnauthorizedError } from "@/lib/server/store/recipes";
+import { UnauthorizedError } from "@/lib/server/store/errors";
 
 /* ------------------------------------------------------------------ */
 /* Types                                                               */

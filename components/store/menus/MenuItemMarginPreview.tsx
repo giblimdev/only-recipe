@@ -82,8 +82,7 @@ export function MenuItemMarginPreview({
   else status = "ok";
 
   const cost = status === "ok" && estCost != null ? estCost * mult : null;
-  const marginAmount =
-    cost != null && price != null ? price - cost : null;
+  const marginAmount = cost != null && price != null ? price - cost : null;
   const marginPct =
     marginAmount != null && price != null && price > 0
       ? (marginAmount / price) * 100
@@ -104,15 +103,14 @@ export function MenuItemMarginPreview({
 
       {status === "incomplete" ? (
         <p className="text-amber-700">
-          Coût incomplet : le rendement de la recette n&apos;est pas
-          défini (yieldQuantity manquant).
+          Coût incomplet : le rendement de la recette n&apos;est pas défini
+          (yieldQuantity manquant).
         </p>
       ) : null}
 
       {status === "stale_no_cost" ? (
         <p className="text-muted-foreground">
-          Coût non calculé. Utilisez « Recalculer » depuis la fiche
-          recette.
+          Coût non calculé. Utilisez « Recalculer » depuis la fiche recette.
         </p>
       ) : null}
 
@@ -142,3 +140,25 @@ export function MenuItemMarginPreview({
 }
 
 export default MenuItemMarginPreview;
+/*MenuItemMarginPreview.tsx — ✅ fonctionnel
+Correct
+Calcul cost = estimatedCost × recipeMultiplier. ✅
+
+4 états : no_recipe, incomplete (yieldQuantity null), stale_no_cost (estimatedCost null), ok. ✅
+
+CostStaleBadge si costStale. ✅
+
+Marge € + % (si price > 0). ✅
+
+toNum défensif (gère null, "", NaN). ✅
+
+Server-safe (pas de directive, pas de state). ✅
+
+Mobile first (grid-cols-2). ✅
+
+Manques
+#	Manque	Impact
+1	Pas de gestion du cas price == null — si sellingPrice est null, marginAmount est null, marginPct est null → la marge affiche "—" (OK), mais le coût est affiché quand même. OK.	—
+2	recipe prop peut avoir estimatedCost: 0 — toNum(0) retourne 0 (pas null), donc estCost == null est false, status = "ok", cost = 0 * mult = 0. OK.	—
+3	Pas d'affichage du yieldUnit dans le message incomplete — le message dit "yieldQuantity manquant" mais pas l'unité. Mineur.	—
+Verdict : MenuItemMarginPreview est fonctionnel. Rien à corriger. */

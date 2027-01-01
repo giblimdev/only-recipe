@@ -6,9 +6,11 @@ type :           helper
 generic :        true
 
 role :           G2 — Conversion d'unités métriques implicites (G↔KG↔MG,
-                 ML↔CL↔L) + fallback IngredientUnit (query DB). Utilisé
-                 partout où il faut convertir : coût ligne, coût
-                 sous-recette, linkRecipeOutput, upsert composant.
+                 ML↔CL↔L) + fallback IngredientUnit (query DB).
+                 [FIX] UnitConversionError importé depuis errors.ts
+                 (plus de doublon local — instanceof cohérent avec
+                 handleError). Le message détaillé (from/to/ingredientId)
+                 est construit dans conversion.ts et passé au constructeur.
 
 flow :           convertRecipeUnit(qty, from, to, ingredientId?) →
                  if from === to → return qty
@@ -67,9 +69,9 @@ relatedFiles :   [
                    "@/lib/server/store/recipes/production.ts",
                  ]
 
-imports :        ["@/lib/prisma"]
+imports :        ["@/lib/prisma", "@/lib/server/store/errors"]
 
-exports :        ["convertRecipeUnit", "isMetricUnit", "UnitConversionError"]
+exports :        ["convertRecipeUnit", "isMetricUnit", "RecipeUnit"]
 
 useBy :          [
                    "@/lib/server/store/recipes/cost.ts",
@@ -79,13 +81,14 @@ useBy :          [
 
 userStories :    ["*en tant que développeur je veux convertir les unités de recette"]
 
-status :         planned
-pathChecked :    ✘false
-metaDataChecked : ✘false
+status :         wip
+pathChecked :    ✔true
+metaDataChecked : ✔true
 scriptChecked :  ✘false
 */
 
 import { prisma } from "@/lib/prisma";
+import { UnitConversionError } from "@/lib/server/store/errors";
 
 /* ------------------------------------------------------------------ */
 /* Types                                                               */
@@ -105,32 +108,6 @@ export type RecipeUnit =
   | "PORTION"
   | "BOTTLE"
   | "PACK";
-
-/* ------------------------------------------------------------------ */
-/* Error                                                               */
-/* ------------------------------------------------------------------ */
-
-export class UnitConversionError extends Error {
-  public readonly from: RecipeUnit;
-  public readonly to: RecipeUnit;
-  public readonly ingredientId: string | null;
-
-  constructor(
-    from: RecipeUnit,
-    to: RecipeUnit,
-    ingredientId: string | null = null,
-  ) {
-    super(
-      `Conversion impossible : ${from} → ${to}${
-        ingredientId ? ` (ingredientId=${ingredientId})` : ""
-      }`,
-    );
-    this.name = "UnitConversionError";
-    this.from = from;
-    this.to = to;
-    this.ingredientId = ingredientId;
-  }
-}
 
 /* ------------------------------------------------------------------ */
 /* Métrique implicite                                                  */
@@ -199,8 +176,6 @@ async function convertViaIngredient(
 
   const defaultUnit = ingredient.defaultUnit as RecipeUnit;
 
-  // Si l'une des deux unités est déjà l'unité par défaut, on n'a
-  // besoin que de l'autre.
   const conversions = await prisma.ingredientUnit.findMany({
     where: {
       ingredientId,
@@ -214,18 +189,15 @@ async function convertViaIngredient(
     factorMap.set(c.unit, Number(c.factor));
   }
 
-  // from -> defaultUnit
   let valueInDefault: number;
   if (from === defaultUnit) {
     valueInDefault = quantity;
   } else {
     const fromFactor = factorMap.get(from);
     if (fromFactor === undefined) return null;
-    // 1 unit = factor × defaultUnit
     valueInDefault = quantity * fromFactor;
   }
 
-  // defaultUnit -> to
   if (to === defaultUnit) {
     return valueInDefault;
   }
@@ -246,11 +218,9 @@ export async function convertRecipeUnit(
 ): Promise<number> {
   if (from === to) return quantity;
 
-  // 1. Métrique implicite (sans DB)
   const metric = convertMetric(quantity, from, to);
   if (metric !== null) return metric;
 
-  // 2. Fallback IngredientUnit (DB)
   if (ingredientId) {
     const viaIngredient = await convertViaIngredient(
       quantity,
@@ -261,5 +231,9 @@ export async function convertRecipeUnit(
     if (viaIngredient !== null) return viaIngredient;
   }
 
-  throw new UnitConversionError(from, to, ingredientId ?? null);
+  throw new UnitConversionError(
+    `Conversion impossible : ${from} → ${to}${
+      ingredientId ? ` (ingredientId=${ingredientId})` : ""
+    }`,
+  );
 }

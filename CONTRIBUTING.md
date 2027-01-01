@@ -13,7 +13,7 @@ Un script (contenu d'un fichier) est constitué d'une **en-tête** (entre `/* */
 
 Toujours (sauf demande explicite de l'utilisateur) fournir
 **l'intégralité / complet / en entier** du script :
-en-tête `/* */` + code. Aucun placeholder (`// ...`, `// TODO`, `//`).
+en-tête `/* */` + code. Aucun placeholder (`// ...`, `// TODO`, `//`). 
 ** dans le code éhaper les paractères spéciaux
 
 ### 2. Intégration des scripts à l’architecture existante

@@ -104,9 +104,7 @@ export function MenuCustomerPreview({ menu }: MenuCustomerPreviewProps) {
           {menu.name}
         </h1>
         {menu.description ? (
-          <p className="text-sm text-muted-foreground">
-            {menu.description}
-          </p>
+          <p className="text-sm text-muted-foreground">{menu.description}</p>
         ) : null}
       </header>
 
@@ -180,15 +178,11 @@ export function MenuCustomerPreview({ menu }: MenuCustomerPreviewProps) {
                         <div className="mt-3 space-y-2 border-t border-border/40 pt-2">
                           {(item.modifierGroups ?? []).map((mg) =>
                             mg.group ? (
-                              <div
-                                key={mg.group.id}
-                                className="space-y-1"
-                              >
+                              <div key={mg.group.id} className="space-y-1">
                                 <p className="text-xs font-medium text-foreground">
                                   {mg.group.name}
                                   <span className="ml-1 font-normal text-muted-foreground">
-                                    ({mg.group.minSelect}–
-                                    {mg.group.maxSelect})
+                                    ({mg.group.minSelect}–{mg.group.maxSelect})
                                   </span>
                                 </p>
                                 {mg.group.modifiers &&
@@ -227,3 +221,27 @@ export function MenuCustomerPreview({ menu }: MenuCustomerPreviewProps) {
 }
 
 export default MenuCustomerPreview;
+/*MenuCustomerPreview.tsx — ✅ fonctionnel, 2 manques mineurs
+Correct
+Filtre sections.isActive !== false + items.status === "AVAILABLE". ✅
+
+Tri par displayOrder. ✅
+
+Badges alimentaires (Végé, Vegan, Épicé, Sans gluten, Alcool). ✅
+
+Groupes d'options : nom, minSelect–maxSelect, modifiers avec priceDelta. ✅
+
+États vides : "aucune section active", "aucun article disponible dans cette section". ✅
+
+Server-safe (pas de directive, pas de state). ✅
+
+Mobile first (max-w-3xl, flex-wrap, tabular-nums). ✅
+
+Manques
+#	Manque	Impact
+1	N'affiche pas les siteOverrides (isAvailable, priceOverride, unavailableUntil). Le schéma MenuItem a ces overrides par site ; un article peut être UNAVAILABLE pour un site donné via SiteMenuItem. Or MenuCustomerPreview ne les lit pas → un article indisponible sur le site sélectionné apparaît quand même.	Si tu veux une preview par site fidèle au client, manquant. Mais MenuCustomerPreview est rendu depuis MenuTabs qui ne passe pas de siteId — donc c'est une preview générique sans site. Décision : ajouter siteId? en prop + filtrer les overrides, ou laisser générique.
+2	Pas de imageUrl affichée (l'article a un champ imageUrl en DB). Le composant ne l'affiche pas.	Si tu veux une preview avec images, manquant.
+3	recipe non affichée (nom de la recette liée). Ce n'est pas forcément voulu — une preview client n'affiche pas la recette interne. OK si voulu.	OK.
+Verdict : MenuCustomerPreview est fonctionnel pour une preview générique (sans site). Les manques (siteOverrides, imageUrl) sont des enrichissements à décider. Dis-moi si tu veux une preview par site (avec siteId + overrides).
+
+ */

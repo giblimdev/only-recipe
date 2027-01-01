@@ -11,6 +11,9 @@ role :           G4 — Mode lazy. isRecipeCostStale(recipeId) parcourt
                  recalculateRecipeCost(recipeId) calcule et persiste
                  estimatedCost + costStale=false. getRecipeCostBreakdown
                  retourne le détail par ligne et par composant.
+                 [FIX] UnitConversionError importé depuis errors.ts
+                 (conversion.ts ne l'exporte pas — instanceof cohérent
+                 avec handleError).
 
 flow :           isRecipeCostStale → load recipe (costStale + childComponents)
                  → if recipe.costStale → true
@@ -26,16 +29,62 @@ flow :           isRecipeCostStale → load recipe (costStale + childComponents)
                  pourra détecter les changements de prix des ingrédients
                  directs à la lecture sans dépendre du flag.
 
-ecosystem :      Recipe = [ ... même tableau que conversion.ts ... ]
+ecosystem :      Recipe = [
+                   "@/app/store/[workspaceSlug]/recipes/[recipeSlug]/loading.tsx",
+                   "@/app/store/[workspaceSlug]/recipes/[recipeSlug]/not-found.tsx",
+                   "@/app/store/[workspaceSlug]/recipes/[recipeSlug]/page.tsx",
+                   "@/app/store/[workspaceSlug]/recipes/loading.tsx",
+                   "@/app/store/[workspaceSlug]/recipes/page.tsx",
+                   "@/app/store/actions/recipe-actions.ts",
+                   "@/app/store/actions/stock-actions.ts",
+                   "@/components/store/recipes/CostStaleBadge.tsx",
+                   "@/components/store/recipes/RecipeAllergens.tsx",
+                   "@/components/store/recipes/RecipeArchiveDialog.tsx",
+                   "@/components/store/recipes/RecipeComponentsEditor.tsx",
+                   "@/components/store/recipes/RecipeCostBreakdown.tsx",
+                   "@/components/store/recipes/RecipeCostTab.tsx",
+                   "@/components/store/recipes/RecipeDetailsForm.tsx",
+                   "@/components/store/recipes/RecipeDialog.tsx",
+                   "@/components/store/recipes/RecipeDuplicateDialog.tsx",
+                   "@/components/store/recipes/RecipeFilters.tsx",
+                   "@/components/store/recipes/RecipeGalleryTab.tsx",
+                   "@/components/store/recipes/RecipeGrid.tsx",
+                   "@/components/store/recipes/RecipeHeader.tsx",
+                   "@/components/store/recipes/RecipeIngredientPicker.tsx",
+                   "@/components/store/recipes/RecipeIngredientsEditor.tsx",
+                   "@/components/store/recipes/RecipeOverviewTab.tsx",
+                   "@/components/store/recipes/RecipePrintView.tsx",
+                   "@/components/store/recipes/RecipeProductionTab.tsx",
+                   "@/components/store/recipes/RecipePublicationChecklist.tsx",
+                   "@/components/store/recipes/RecipePublicationTab.tsx",
+                   "@/components/store/recipes/RecipeStatusBadge.tsx",
+                   "@/components/store/recipes/RecipeStepsEditor.tsx",
+                   "@/components/store/recipes/RecipeTable.tsx",
+                   "@/components/store/recipes/RecipeTabs.tsx",
+                   "@/components/store/recipes/RecipeToolbar.tsx",
+                   "@/components/store/recipes/RecipeYieldFields.tsx",
+                   "@/lib/server/store/recipes/allergens.ts",
+                   "@/lib/server/store/recipes/conversion.ts",
+                   "@/lib/server/store/recipes/cost.ts",
+                   "@/lib/server/store/recipes/cycles.ts",
+                   "@/lib/server/store/recipes/guards.ts",
+                   "@/lib/server/store/recipes/index.ts",
+                   "@/lib/server/store/recipes/production.ts",
+                   "@/lib/server/store/recipes/queries.ts",
+                   "@/lib/server/store/recipes/slug.ts",
+                   "@/lib/validations/store/recipe.ts",
+                 ]
 
 relatedFiles :   [
                    "@/lib/server/store/recipes/conversion.ts",
                    "@/lib/server/store/recipes/allergens.ts",
+                   "@/lib/server/store/errors.ts",
                  ]
 
 imports :        [
                    "@/lib/prisma",
                    "@/lib/server/store/recipes/conversion",
+                   "@/lib/server/store/errors",
                  ]
 
 exports :        [
@@ -52,9 +101,9 @@ useBy :          [
 
 userStories :    ["*en tant que développeur je veux calculer le coût d'une recette de façon lazy"]
 
-status :         planned
-pathChecked :    ✘false
-metaDataChecked : ✘false
+status :         wip
+pathChecked :    ✔true
+metaDataChecked : ✔true
 scriptChecked :  ✘false
 */
 
@@ -62,9 +111,9 @@ import { prisma } from "@/lib/prisma";
 
 import {
   convertRecipeUnit,
-  UnitConversionError,
   type RecipeUnit,
 } from "@/lib/server/store/recipes/conversion";
+import { UnitConversionError } from "@/lib/server/store/errors";
 
 /* ------------------------------------------------------------------ */
 /* Types                                                               */

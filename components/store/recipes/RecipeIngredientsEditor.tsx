@@ -11,14 +11,64 @@ role :           G12 — Éditeur des lignes d'ingrédients d'une recette.
                  quand ingredientId === null avec bouton « Relier »
                  (ouvre RecipeIngredientPicker). Bouton « Ajouter un
                  ingrédient » qui ouvre le même picker.
+                 [FIX] removeRecipeIngredient({ id, recipeId }) — le
+                 recipeId était manquant.
+                 [FIX] reorderRecipeIngredients({ recipeId, type:
+                 "ingredients", orderedIds }) — payload aligné sur
+                 recipeReorderSchema.
 
 flow :           Ajouter → Picker → upsertRecipeIngredient (name copié
                  depuis ingrédient). Éditer → upsertRecipeIngredient.
-                 Supprimer → removeRecipeIngredient. Réordonner →
-                 reorderRecipeIngredients. Relink → picker → upsert
-                 avec ingredientId.
+                 Supprimer → removeRecipeIngredient({ id, recipeId }).
+                 Réordonner → reorderRecipeIngredients({ recipeId, type,
+                 orderedIds }). Relink → picker → upsert avec
+                 ingredientId.
 
-ecosystem :      Recipe = [ ... identique à recipes/page.tsx ... ]
+ecosystem :      Recipe = [
+                   "@/app/store/[workspaceSlug]/recipes/[recipeSlug]/loading.tsx",
+                   "@/app/store/[workspaceSlug]/recipes/[recipeSlug]/not-found.tsx",
+                   "@/app/store/[workspaceSlug]/recipes/[recipeSlug]/page.tsx",
+                   "@/app/store/[workspaceSlug]/recipes/loading.tsx",
+                   "@/app/store/[workspaceSlug]/recipes/page.tsx",
+                   "@/app/store/actions/recipe-actions.ts",
+                   "@/app/store/actions/stock-actions.ts",
+                   "@/components/store/recipes/CostStaleBadge.tsx",
+                   "@/components/store/recipes/RecipeAllergens.tsx",
+                   "@/components/store/recipes/RecipeArchiveDialog.tsx",
+                   "@/components/store/recipes/RecipeComponentsEditor.tsx",
+                   "@/components/store/recipes/RecipeCostBreakdown.tsx",
+                   "@/components/store/recipes/RecipeCostTab.tsx",
+                   "@/components/store/recipes/RecipeDetailsForm.tsx",
+                   "@/components/store/recipes/RecipeDialog.tsx",
+                   "@/components/store/recipes/RecipeDuplicateDialog.tsx",
+                   "@/components/store/recipes/RecipeFilters.tsx",
+                   "@/components/store/recipes/RecipeGalleryTab.tsx",
+                   "@/components/store/recipes/RecipeGrid.tsx",
+                   "@/components/store/recipes/RecipeHeader.tsx",
+                   "@/components/store/recipes/RecipeIngredientPicker.tsx",
+                   "@/components/store/recipes/RecipeIngredientsEditor.tsx",
+                   "@/components/store/recipes/RecipeOverviewTab.tsx",
+                   "@/components/store/recipes/RecipePrintView.tsx",
+                   "@/components/store/recipes/RecipeProductionTab.tsx",
+                   "@/components/store/recipes/RecipePublicationChecklist.tsx",
+                   "@/components/store/recipes/RecipePublicationTab.tsx",
+                   "@/components/store/recipes/RecipeStatusBadge.tsx",
+                   "@/components/store/recipes/RecipeStepsEditor.tsx",
+                   "@/components/store/recipes/RecipeTable.tsx",
+                   "@/components/store/recipes/RecipeTabs.tsx",
+                   "@/components/store/recipes/RecipeToolbar.tsx",
+                   "@/components/store/recipes/RecipeYieldFields.tsx",
+                   "@/lib/server/store/recipes/allergens.ts",
+                   "@/lib/server/store/recipes/conversion.ts",
+                   "@/lib/server/store/recipes/cost.ts",
+                   "@/lib/server/store/recipes/cycles.ts",
+                   "@/lib/server/store/recipes/guards.ts",
+                   "@/lib/server/store/recipes/index.ts",
+                   "@/lib/server/store/recipes/production.ts",
+                   "@/lib/server/store/recipes/queries.ts",
+                   "@/lib/server/store/recipes/slug.ts",
+                   "@/lib/validations/store/recipe.ts",
+                 ]
 
 relatedFiles :   [
                    "@/app/store/actions/recipe-actions.ts",
@@ -46,7 +96,7 @@ userStories :    ["*en tant que professionnel je veux gérer les ingrédients d'
 status :         wip
 pathChecked :    ✔true
 metaDataChecked : ✔true
-scriptChecked :  ✔true
+scriptChecked :  ✘false
 */
 
 "use client";
@@ -208,7 +258,10 @@ export function RecipeIngredientsEditor({
   async function handleDelete(link: IngredientLink) {
     setPending(true);
     try {
-      const result = await removeRecipeIngredient({ id: link.id });
+      const result = await removeRecipeIngredient({
+        id: link.id,
+        recipeId: recipe.id,
+      });
       if (result.ok) {
         toast.success("Ingrédient retiré");
         router.refresh();
@@ -230,16 +283,12 @@ export function RecipeIngredientsEditor({
       reordered[index],
     ];
 
-    const payload = reordered.map((l, i) => ({
-      id: l.id,
-      displayOrder: i,
-    }));
-
     setPending(true);
     try {
       const result = await reorderRecipeIngredients({
         recipeId: recipe.id,
-        items: payload,
+        type: "ingredients",
+        orderedIds: reordered.map((l) => l.id),
       });
       if (result.ok) {
         router.refresh();

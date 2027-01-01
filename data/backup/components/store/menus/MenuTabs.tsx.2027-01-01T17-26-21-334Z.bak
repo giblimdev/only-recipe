@@ -1,0 +1,258 @@
+/*
+path :           components/store/menus/MenuTabs.tsx
+tag :            ["store", "menu", "tabs", "navigation", "client-component"]
+projectId :      <MiamMiamListo>
+type :           component
+generic :        false
+
+role :           Navigation par onglets (via ?tab=) + montage du composant
+                 de l'onglet actif. 4 onglets : editor, settings, preview,
+                 sites. Client Component justifié par la navigation + le
+                 montage conditionnel des sous-composants.
+
+                 [FIX] MenuEditor ne reçoit plus workspaceSlug (retiré de
+                 MenuEditorProps au Lot 3 — prop inutilisée côté éditeur).
+
+flow :           menu + activeTab → nav (Links ?tab=) → switch sur activeTab
+                 → rendu du composant correspondant (cast à la frontière).
+
+ecosystem :      Menu = [
+                   "@/app/store/[workspaceSlug]/menus/[menuSlug]/page.tsx",
+                   "@/app/store/[workspaceSlug]/menus/page.tsx",
+                   "@/app/store/actions/menu-actions.ts",
+                   "@/components/store/menus/MenuArchiveDialog.tsx",
+                   "@/components/store/menus/MenuCustomerPreview.tsx",
+                   "@/components/store/menus/MenuDialog.tsx",
+                   "@/components/store/menus/MenuDuplicateDialog.tsx",
+                   "@/components/store/menus/MenuEditor.tsx",
+                   "@/components/store/menus/MenuFilters.tsx",
+                   "@/components/store/menus/MenuHeader.tsx",
+                   "@/components/store/menus/MenuItemCard.tsx",
+                   "@/components/store/menus/MenuItemDialog.tsx",
+                   "@/components/store/menus/MenuItemMarginPreview.tsx",
+                   "@/components/store/menus/MenuItemModifierEditor.tsx",
+                   "@/components/store/menus/MenuItemPricingFields.tsx",
+                   "@/components/store/menus/MenuItemRecipePicker.tsx",
+                   "@/components/store/menus/MenuSectionDialog.tsx",
+                   "@/components/store/menus/MenuSectionEditor.tsx",
+                   "@/components/store/menus/MenuSiteAvailability.tsx",
+                   "@/components/store/menus/MenuTable.tsx",
+                   "@/components/store/menus/MenuTabs.tsx",
+                   "@/lib/server/store/menus/queries.ts",
+                   "@/lib/validations/store/menu.ts",
+                 ]
+
+relatedFiles :   [
+                   "@/components/store/menus/MenuEditor.tsx",
+                   "@/components/store/menus/MenuCustomerPreview.tsx",
+                   "@/components/store/menus/MenuSiteAvailability.tsx",
+                 ]
+
+imports :        [
+                   "next/link",
+                   "@/components/store/menus/MenuEditor",
+                   "@/components/store/menus/MenuCustomerPreview",
+                   "@/components/store/menus/MenuSiteAvailability",
+                 ]
+
+exports :        ["MenuTabs", "MenuTabsProps"]
+
+useBy :          ["@/app/store/[workspaceSlug]/menus/[menuSlug]/page.tsx"]
+
+userStories :    ["*en tant que professionnel je veux naviguer entre les sections d'un menu"]
+
+status :         wip
+pathChecked :    ✔true
+metaDataChecked : ✔true
+scriptChecked :  ✘false
+*/
+
+"use client";
+
+import Link from "next/link";
+
+import { MenuEditor } from "@/components/store/menus/MenuEditor";
+import { MenuCustomerPreview } from "@/components/store/menus/MenuCustomerPreview";
+import { MenuSiteAvailability } from "@/components/store/menus/MenuSiteAvailability";
+
+/* ------------------------------------------------------------------ */
+/* Types                                                               */
+/* ------------------------------------------------------------------ */
+
+type MenuShape = {
+  readonly id: string;
+  readonly workspaceId: string;
+  readonly brandId: string;
+  readonly name: string;
+  readonly description: string | null;
+  readonly slug?: string;
+  readonly MenuSlug?: string;
+  readonly [extra: string]: unknown;
+};
+
+type MenuEditorProp = Parameters<typeof MenuEditor>[0];
+type MenuEditorMenu = MenuEditorProp["menu"];
+
+type PreviewProp = Parameters<typeof MenuCustomerPreview>[0];
+type PreviewMenu = PreviewProp["menu"];
+
+type SitesProp = Parameters<typeof MenuSiteAvailability>[0];
+type SitesMenu = SitesProp["menu"];
+
+export type MenuTabsProps = {
+  readonly menu: MenuShape;
+  readonly workspaceSlug: string;
+  readonly activeTab: string;
+};
+
+type TabDef = { readonly id: string; readonly label: string };
+
+const TABS: readonly TabDef[] = [
+  { id: "editor", label: "Éditeur" },
+  { id: "settings", label: "Paramètres" },
+  { id: "preview", label: "Aperçu client" },
+  { id: "sites", label: "Sites" },
+];
+
+/* ------------------------------------------------------------------ */
+/* Composant                                                           */
+/* ------------------------------------------------------------------ */
+
+export function MenuTabs({ menu, workspaceSlug, activeTab }: MenuTabsProps) {
+  const slug = menu.slug ?? menu.MenuSlug ?? menu.id;
+
+  return (
+    <>
+      <nav
+        aria-label="Onglets du menu"
+        className="flex flex-wrap gap-2 border-b border-border/60 pb-2"
+      >
+        {TABS.map((tab) => {
+          const active = tab.id === activeTab;
+          return (
+            <Link
+              key={tab.id}
+              href={`/store/${workspaceSlug}/menus/${slug}?tab=${tab.id}`}
+              aria-current={active ? "page" : undefined}
+              className={[
+                "inline-flex h-9 items-center rounded-lg px-3 text-sm font-medium transition",
+                active
+                  ? "bg-primary text-primary-foreground"
+                  : "text-muted-foreground hover:bg-accent hover:text-foreground",
+              ].join(" ")}
+            >
+              {tab.label}
+            </Link>
+          );
+        })}
+      </nav>
+
+      <section className="min-w-0">
+        <ActiveTab tab={activeTab} menu={menu} workspaceSlug={workspaceSlug} />
+      </section>
+    </>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Switch d'onglet                                                     */
+/* ------------------------------------------------------------------ */
+
+function ActiveTab({
+  tab,
+  menu,
+  workspaceSlug,
+}: {
+  readonly tab: string;
+  readonly menu: MenuShape;
+  readonly workspaceSlug: string;
+}) {
+  switch (tab) {
+    case "editor":
+      return (
+        <MenuEditor
+          menu={menu as unknown as MenuEditorMenu}
+          workspaceId={menu.workspaceId}
+          brandId={menu.brandId}
+        />
+      );
+
+    case "settings":
+      return <SettingsSummary menu={menu} />;
+
+    case "preview":
+      return <MenuCustomerPreview menu={menu as unknown as PreviewMenu} />;
+
+    case "sites":
+      return (
+        <MenuSiteAvailability
+          menu={menu as unknown as SitesMenu}
+          workspaceSlug={workspaceSlug}
+        />
+      );
+
+    default:
+      return null;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Onglet "Paramètres" (lecture seule)                                 */
+/* ------------------------------------------------------------------ */
+
+function SettingsSummary({ menu }: { readonly menu: MenuShape }) {
+  const slug = menu.slug ?? menu.MenuSlug ?? menu.id;
+
+  return (
+    <div className="space-y-4 rounded-2xl border border-border/60 bg-card p-5">
+      <div>
+        <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+          Nom
+        </p>
+        <p className="mt-1 text-base font-semibold text-foreground">
+          {menu.name}
+        </p>
+      </div>
+      <div>
+        <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+          Description
+        </p>
+        <p className="mt-1 text-sm text-muted-foreground">
+          {menu.description ?? "—"}
+        </p>
+      </div>
+      <div>
+        <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+          Slug
+        </p>
+        <p className="mt-1 font-mono text-sm text-foreground">{slug}</p>
+      </div>
+      <p className="text-xs text-muted-foreground">
+        Pour modifier ces valeurs, utilisez le bouton « Modifier » dans
+        l&apos;en-tête.
+      </p>
+    </div>
+  );
+}
+
+export default MenuTabs;
+/* MenuTabs.tsx — ✅ fonctionnel, 2 manques
+Correct
+4 onglets : editor, settings, preview, sites via ?tab=. ✅
+
+Navigation par Link avec aria-current="page". ✅
+
+MenuEditor reçoit workspaceId + brandId (pas workspaceSlug). ✅
+
+Casts à la frontière (as unknown as MenuEditorMenu) — c'est nécessaire car MenuShape a [extra: string]: unknown, mais c'est un peu fragile. ✅ fonctionnel.
+
+Onglet settings = lecture seule + renvoi vers le bouton "Modifier" du header. ✅
+
+Manques
+#	Manque	Impact
+1	MenuEditor ne reçoit pas workspaceSlug — mais MenuEditor (que j'ai vu) ne l'utilise pas non plus (il utilise workspaceId + brandId). ✅ Cohérent.	OK.
+2	MenuTabs passe menu (avec sections) à MenuEditor, mais menus/[menuSlug]/page.tsx construit menu pour MenuTabs avec sections: menu.sections — or MenuShape dans MenuTabs n'a pas sections dans son type explicite (seulement [extra: string]: unknown). Le cast as unknown as MenuEditorMenu passe, mais on perd le typage.	Fragile — si getMenuBySlug ne retourne pas sections complet (avec items + modifierGroups + recipe + siteOverrides), MenuEditor ne pourra pas rendre les items. À vérifier : getMenuBySlug retourne bien tout ça (je l'ai vu : oui, sections.items avec modifierGroups, recipe, siteOverrides). ✅ OK.
+3	MenuTabs ne gère pas l'onglet settings en édition — c'est un résumé lecture seule. Si tu veux éditer status, validFrom/Until, displayOrder (les manques de MenuDialog identifiés au Lot 1), il faudra soit les ajouter à MenuDialog, soit transformer SettingsSummary en formulaire.	Décision à prendre : où éditer status/validFrom/validUntil/displayOrder ?
+4	Onglet sites : passe workspaceSlug à MenuSiteAvailability — or ce composant ne l'utilise pas (_workspaceSlug ignoré, voir Lot 1). Prop morte.	Mineur.
+5	default: return null — si ?tab=inconnu, on affiche rien (ni message, ni fallback). Mieux : fallback sur editor ou message "Onglet inconnu".	UX mineur.
+Verdict : MenuTabs est fonctionnel. Le vrai sujet est où éditer status/validFrom/validUntil/displayOrder — soit dans MenuDialog, soit dans l'onglet settings. Dis-moi ta préférence.*/

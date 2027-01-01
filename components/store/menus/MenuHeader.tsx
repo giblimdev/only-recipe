@@ -7,16 +7,45 @@ generic :        false
 
 role :           Header de la fiche menu. Titre, enseigne, badge de
                  statut, actions : modifier (MenuDialog edit), dupliquer
-                 (MenuDuplicateDialog), archiver (MenuArchiveDialog).
-
+                 (MenuDuplicateDialog), archiver (MenuArchiveDialog) ou
+                 restaurer (restoreMenu) selon le statut.
                  Client Component justifié par les actions interactives
                  et dialogs.
+                 [FIX] bouton « Restaurer » ajouté pour les menus
+                 ARCHIVED (restoreMenu) ; bouton « Archiver » masqué
+                 si déjà archivé.
 
-flow :           menu → header + actions.
+flow :           menu → header + actions. Action archive/restore selon
+                 menu.status.
 
-ecosystem :      Menu = [ ... identique à menus/page.tsx ... ]
+ecosystem :      Menu = [
+                   "@/app/store/[workspaceSlug]/menus/[menuSlug]/page.tsx",
+                   "@/app/store/[workspaceSlug]/menus/page.tsx",
+                   "@/app/store/actions/menu-actions.ts",
+                   "@/components/store/menus/MenuArchiveDialog.tsx",
+                   "@/components/store/menus/MenuCustomerPreview.tsx",
+                   "@/components/store/menus/MenuDialog.tsx",
+                   "@/components/store/menus/MenuDuplicateDialog.tsx",
+                   "@/components/store/menus/MenuEditor.tsx",
+                   "@/components/store/menus/MenuFilters.tsx",
+                   "@/components/store/menus/MenuHeader.tsx",
+                   "@/components/store/menus/MenuItemCard.tsx",
+                   "@/components/store/menus/MenuItemDialog.tsx",
+                   "@/components/store/menus/MenuItemMarginPreview.tsx",
+                   "@/components/store/menus/MenuItemModifierEditor.tsx",
+                   "@/components/store/menus/MenuItemPricingFields.tsx",
+                   "@/components/store/menus/MenuItemRecipePicker.tsx",
+                   "@/components/store/menus/MenuSectionDialog.tsx",
+                   "@/components/store/menus/MenuSectionEditor.tsx",
+                   "@/components/store/menus/MenuSiteAvailability.tsx",
+                   "@/components/store/menus/MenuTable.tsx",
+                   "@/components/store/menus/MenuTabs.tsx",
+                   "@/lib/server/store/menus/queries.ts",
+                   "@/lib/validations/store/menu.ts",
+                 ]
 
 relatedFiles :   [
+                   "@/app/store/actions/menu-actions.ts",
                    "@/components/store/menus/MenuDialog.tsx",
                    "@/components/store/menus/MenuDuplicateDialog.tsx",
                    "@/components/store/menus/MenuArchiveDialog.tsx",
@@ -24,6 +53,10 @@ relatedFiles :   [
 
 imports :        [
                    "react",
+                   "next/navigation",
+                   "sonner",
+                   "lucide-react",
+                   "@/app/store/actions/menu-actions",
                    "@/components/store/menus/MenuDialog",
                    "@/components/store/menus/MenuDuplicateDialog",
                    "@/components/store/menus/MenuArchiveDialog",
@@ -38,11 +71,17 @@ userStories :    ["*en tant que professionnel je veux gérer un menu depuis son 
 status :         wip
 pathChecked :    ✔true
 metaDataChecked : ✔true
-scriptChecked :  ✔true
+scriptChecked :  ✘false
 */
 
 "use client";
 
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { toast } from "sonner";
+import { RotateCcw } from "lucide-react";
+
+import { restoreMenu } from "@/app/store/actions/menu-actions";
 import { MenuDialog } from "@/components/store/menus/MenuDialog";
 import { MenuDuplicateDialog } from "@/components/store/menus/MenuDuplicateDialog";
 import { MenuArchiveDialog } from "@/components/store/menus/MenuArchiveDialog";
@@ -76,6 +115,24 @@ const STATUS_LABEL: Record<string, string> = {
 };
 
 export function MenuHeader({ menu, workspaceSlug }: MenuHeaderProps) {
+  const router = useRouter();
+  const [pending, setPending] = useState(false);
+
+  async function handleRestore() {
+    setPending(true);
+    try {
+      const res = await restoreMenu({ menuId: menu.id });
+      if (res.ok) {
+        toast.success("Menu restauré");
+        router.refresh();
+      } else {
+        toast.error(res.error);
+      }
+    } finally {
+      setPending(false);
+    }
+  }
+
   return (
     <header className="space-y-3">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -125,9 +182,19 @@ export function MenuHeader({ menu, workspaceSlug }: MenuHeaderProps) {
           workspaceSlug={workspaceSlug}
         />
 
-        {menu.status !== "ARCHIVED" ? (
+        {menu.status === "ARCHIVED" ? (
+          <button
+            type="button"
+            onClick={handleRestore}
+            disabled={pending}
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border bg-card px-3 text-sm font-medium transition hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:opacity-50"
+          >
+            <RotateCcw className="size-4" aria-hidden="true" />
+            {pending ? "Restauration…" : "Restaurer"}
+          </button>
+        ) : (
           <MenuArchiveDialog menuId={menu.id} menuName={menu.name} />
-        ) : null}
+        )}
       </div>
     </header>
   );

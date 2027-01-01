@@ -8,11 +8,38 @@ generic :        false
 role :           Picker recette publiée de la même brand. Charge via
                  listRecipesForMenu (fichier menu-picker-actions.ts).
                  Utilisé par MenuItemDialog pour lier MenuItem.recipeId.
+                 [FIX] res.data ?? [].
+                 [FIX] setLoading(true) retiré de l'effect (React 19).
+                 loading initialisé à true dans useState.
 
 flow :           mount → listRecipesForMenu(workspaceId, brandId) →
                  ActionResult → select → onChange(recipeId, recipe?).
 
-ecosystem :      Menu = [ ... identique à menus/page.tsx ... ]
+ecosystem :      Menu = [
+                   "@/app/store/[workspaceSlug]/menus/[menuSlug]/page.tsx",
+                   "@/app/store/[workspaceSlug]/menus/page.tsx",
+                   "@/app/store/actions/menu-actions.ts",
+                   "@/components/store/menus/MenuArchiveDialog.tsx",
+                   "@/components/store/menus/MenuCustomerPreview.tsx",
+                   "@/components/store/menus/MenuDialog.tsx",
+                   "@/components/store/menus/MenuDuplicateDialog.tsx",
+                   "@/components/store/menus/MenuEditor.tsx",
+                   "@/components/store/menus/MenuFilters.tsx",
+                   "@/components/store/menus/MenuHeader.tsx",
+                   "@/components/store/menus/MenuItemCard.tsx",
+                   "@/components/store/menus/MenuItemDialog.tsx",
+                   "@/components/store/menus/MenuItemMarginPreview.tsx",
+                   "@/components/store/menus/MenuItemModifierEditor.tsx",
+                   "@/components/store/menus/MenuItemPricingFields.tsx",
+                   "@/components/store/menus/MenuItemRecipePicker.tsx",
+                   "@/components/store/menus/MenuSectionDialog.tsx",
+                   "@/components/store/menus/MenuSectionEditor.tsx",
+                   "@/components/store/menus/MenuSiteAvailability.tsx",
+                   "@/components/store/menus/MenuTable.tsx",
+                   "@/components/store/menus/MenuTabs.tsx",
+                   "@/lib/server/store/menus/queries.ts",
+                   "@/lib/validations/store/menu.ts",
+                 ]
 
 relatedFiles :   [
                    "@/app/store/actions/menu-picker-actions.ts",
@@ -37,7 +64,7 @@ userStories :    ["*en tant que professionnel je veux lier un article à une rec
 status :         wip
 pathChecked :    ✔true
 metaDataChecked : ✔true
-scriptChecked :  ✔true
+scriptChecked :  ✘false
 */
 
 "use client";
@@ -76,13 +103,12 @@ export function MenuItemRecipePicker({
 
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
 
     listRecipesForMenu(workspaceId, brandId)
       .then((res) => {
         if (cancelled) return;
         if (res.ok) {
-          setRecipes(res.data);
+          setRecipes(res.data ?? []);
         } else {
           setRecipes([]);
           toast.error(res.error);
@@ -148,3 +174,27 @@ export function MenuItemRecipePicker({
 }
 
 export default MenuItemRecipePicker;
+/*MenuItemRecipePicker.tsx — ✅ fonctionnel
+Correct
+Charge via listRecipesForMenu(workspaceId, brandId). ✅
+
+res.data ?? [] (défensif). ✅
+
+loading initialisé à true dans useState (pas de setLoading(true) dans useEffect — React 19 OK). ✅
+
+<select> avec option vide "Aucune recette liée" + options recettes. ✅
+
+Hint "coût à recalculer" si costStale. ✅
+
+Hint rendement (yieldQuantity yieldUnit) si recette sélectionnée. ✅
+
+onChange(recipeId, recipe) — passe l'objet recette complet pour MenuItemMarginPreview. ✅
+
+cancelled flag pour éviter les setState après unmount. ✅
+
+Mobile first, labels htmlFor. ✅
+
+Manques
+#	Manque	Impact
+1	Pas de filtre "PUBLISHED" dans le picker lui-même — mais listRecipesForMenu (dans menu-picker-actions.ts) doit filtrer. Je ne l'ai pas vu (je n'ai pas menu-picker-actions.ts). À vérifier : listRecipesForMenu filtre-t-il status === "PUBLISHED" + deletedAt: null ? Si oui, OK. Si non, un article peut être lié à une recette DRAFT, ce que upsertMenuItem rejette (recipe.status !== "PUBLISHED" → RECIPE_NOT_FOUND).	À vérifier dans menu-picker-actions.ts — je ne l'ai pas.
+Verdict : MenuItemRecipePicker est fonctionnel. Point à vérifier : menu-picker-actions.ts (le fichier qui expose listRecipesForMenu, listModifierGroupsForMenu, listSitesForMenu) — je ne l'ai jamais vu. Envoie-le-moi pour confirmer que les 3 actions picker filtrent bien (PUBLISHED, deletedAt: null, workspaceId, etc.). */
