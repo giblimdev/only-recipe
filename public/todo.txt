@@ -1,4 +1,5 @@
-
+regler le pb de heder virer l'ancient et pb de couleur dans le nouveau et lien help
+non a jour 
 C:\Users\jean-philippe\Desktop\only-recipe\.env
 C:\Users\jean-philippe\Desktop\only-recipe\.gitignore
 C:\Users\jean-philippe\Desktop\only-recipe\components.json

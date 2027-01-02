@@ -1,11 +1,11 @@
 /*
 path :           app/store/page.tsx
-tag :            ["store", "entry", "workspace", "list", "page", "dashboard-entry"]
-projectId :      <MiamMiamListo>
-type :           page
-generic :        false
+tag :            ["store", "entry", "workspace", "list", "page", "dashboard-entry", "debug"]
+projectId:       <MiamMiamListo>
+type:            page
+generic:         false
 
-role :           Point d'entrée de l'espace commerçant.
+role:            Point d'entrée de l'espace commerçant.
 
                  Présente les Workspaces accessibles à l'utilisateur
                  authentifié et permet de sélectionner l'espace
@@ -28,8 +28,12 @@ role :           Point d'entrée de l'espace commerçant.
                  - hiérarchie typographique affirmée ;
                  - interface responsive.
 
+                 Instrumentation debug : bandeau DEBUG StoreEntry affiché
+                 si NODE_ENV !== "production" ou STORE_ENTRY_DEBUG=1.
+                 Les logs sont préfixés [store-entry].
+
 flow :           GET /store?q=&status=&role=&view=
-                   → getSession
+                   → getSession (log [session])
                    → redirect si non authentifié
                    → listWorkspacesForUser
                    → redirect si un seul Workspace actif
@@ -40,6 +44,7 @@ flow :           GET /store?q=&status=&role=&view=
 
 ecosystem :      Store = [
                    "@/app/store/layout.tsx",
+                   "@/app/store/page.tsx",
                    "@/app/store/[workspaceSlug]/layout.tsx",
                    "@/app/store/[workspaceSlug]/page.tsx",
                    "@/lib/auth/session",
@@ -49,13 +54,12 @@ ecosystem :      Store = [
                    "@/components/store/workspaces/WorkspaceTable",
                  ]
 
-relatedFiles :   [
-                   "@/lib/server/store/workspaces/queries.ts",
-                   "@/components/store/workspaces/StoreToolbar.tsx",
-                   "@/components/store/workspaces/WorkspaceCard.tsx",
-                   "@/components/store/workspaces/WorkspaceTable.tsx",
-                   "@/app/store/[workspaceSlug]/layout.tsx",
-                 ]
+relatedFiles :   ["@/lib/server/store/workspaces/queries.ts",
+                  "@/components/store/workspaces/StoreToolbar.tsx",
+                  "@/components/store/workspaces/WorkspaceCard.tsx",
+                  "@/components/store/workspaces/WorkspaceTable.tsx",
+                  "@/app/store/[workspaceSlug]/layout.tsx",
+                  "@/lib/auth/session.ts"]
 
 imports :        [
                    "react",
@@ -78,7 +82,7 @@ userStories :    [
                    "*en tant que professionnel je veux sélectionner un Workspace",
                    "*en tant que professionnel je veux rechercher et filtrer mes Workspaces",
                    "*en tant que professionnel je veux visualiser mon rôle et le statut de mes espaces",
-                   "*en tant que professionnel je veux accéder rapidement à la gestion d'un Workspace"
+                   "*en tant que professionnel je veux accéder rapidement à la gestion d'un Workspace",
                  ]
 
 constraints :    [
@@ -87,7 +91,7 @@ constraints :    [
                    "La page ne doit pas charger directement les données des marques",
                    "Les contrôles d'accès restent assurés côté serveur",
                    "Conserver les composants existants de sélection",
-                   "Ne pas afficher de données métier fictives"
+                   "Ne pas afficher de données métier fictives",
                  ]
 
 status :         wip
@@ -115,6 +119,24 @@ import { listWorkspacesForUser } from "@/lib/server/store/workspaces/queries";
 import { StoreToolbar } from "@/components/store/workspaces/StoreToolbar";
 import { WorkspaceCard } from "@/components/store/workspaces/WorkspaceCard";
 import { WorkspaceTable } from "@/components/store/workspaces/WorkspaceTable";
+
+/* ------------------------------------------------------------------ */
+/* Runtime & debug                                                     */
+/* ------------------------------------------------------------------ */
+
+const DEBUG =
+  process.env.NODE_ENV !== "production" ||
+  process.env.STORE_ENTRY_DEBUG === "1";
+
+function dbg(step: string, ok: boolean, detail?: unknown): void {
+  if (!DEBUG) return;
+  const line = `[store-entry] ${ok ? "✅" : "❌"} ${step}`;
+  if (detail === undefined) {
+    console.log(line);
+    return;
+  }
+  console.log(line, detail);
+}
 
 /* ------------------------------------------------------------------ */
 /* Types                                                               */
@@ -166,7 +188,20 @@ async function StoreEntryContent({ searchParams }: PageProps) {
   /* Authentication                 */
   /* ------------------------------ */
 
-  const session = await getSession();
+  let session;
+  try {
+    session = await getSession();
+    dbg(
+      "getSession",
+      Boolean(session?.user?.id),
+      session?.user
+        ? { id: session.user.id, role: session.user.platformRole }
+        : "null → redirect /auth/login",
+    );
+  } catch (e) {
+    dbg("getSession:throw", false, e instanceof Error ? e.message : String(e));
+    return <DebugFatal message="getSession a échoué" error={e} />;
+  }
 
   if (!session?.user?.id) {
     redirect("/auth/login");
@@ -191,10 +226,38 @@ async function StoreEntryContent({ searchParams }: PageProps) {
   /* Workspace query                */
   /* ------------------------------ */
 
-  const all = await listWorkspacesForUser(session.user.id);
+  let all;
+  try {
+    all = await listWorkspacesForUser(session.user.id);
+    dbg("listWorkspacesForUser", true, {
+      count: all.length,
+      slugs: all.map((w) => `${w.slug}:${w.status}:${w.role}`),
+    });
+  } catch (e) {
+    dbg(
+      "listWorkspacesForUser:throw",
+      false,
+      e instanceof Error ? `${e.name}: ${e.message}` : String(e),
+    );
+    return <DebugFatal message="listWorkspacesForUser a échoué" error={e} />;
+  }
 
   if (all.length === 0) {
-    return <EmptyState />;
+    dbg("empty", true, "aucun workspace → EmptyState");
+    return (
+      <>
+        {DEBUG && (
+          <DebugBanner
+            lines={[
+              `user=${session.user.id}`,
+              `role=${session.user.platformRole ?? "null"}`,
+              "total=0 → EmptyState",
+            ]}
+          />
+        )}
+        <EmptyState />
+      </>
+    );
   }
 
   /* ------------------------------ */
@@ -205,9 +268,15 @@ async function StoreEntryContent({ searchParams }: PageProps) {
     return workspace.status === "ACTIVE";
   });
 
+  dbg("activeCount", true, {
+    total: all.length,
+    active: activeAll.length,
+  });
+
   // Un seul Workspace au total et actif :
   // accès direct à son dashboard.
   if (activeAll.length === 1 && all.length === 1) {
+    dbg("autoRedirect", true, `/store/${activeAll[0].slug}`);
     redirect(`/store/${activeAll[0].slug}`);
   }
 
@@ -241,12 +310,27 @@ async function StoreEntryContent({ searchParams }: PageProps) {
 
   const hasFilters = Boolean(q || status || role);
 
+  dbg("filtered", true, {
+    filtered: filtered.length,
+    hasFilters,
+  });
+
   /* ------------------------------ */
   /* Rendering                      */
   /* ------------------------------ */
 
   return (
     <div className="space-y-8">
+      {DEBUG && (
+        <DebugBanner
+          lines={[
+            `user=${session.user.id}`,
+            `role=${session.user.platformRole ?? "null"}`,
+            `total=${all.length} active=${activeAll.length} filtered=${filtered.length}`,
+          ]}
+        />
+      )}
+
       {/* ============================================================ */}
       {/* HERO                                                          */}
       {/* ============================================================ */}
@@ -424,9 +508,9 @@ function EmptyState() {
           </h1>
 
           <p className="mx-auto max-w-md text-sm leading-6 text-[#747B87]">
-            Aucun Workspace n'est actuellement associé à votre compte. Pour
-            accéder à la gestion d'une activité, vous devez être membre d'un
-            espace professionnel.
+            Aucun Workspace n&apos;est actuellement associé à votre compte. Pour
+            accéder à la gestion d&apos;une activité, vous devez être membre
+            d&apos;un espace professionnel.
           </p>
         </div>
 
@@ -437,7 +521,7 @@ function EmptyState() {
 
           <p className="mt-1 text-xs leading-5 text-[#747B87]">
             Demandez à un administrateur de vous inviter dans son espace ou
-            utilisez le parcours de création de Workspace lorsqu'il est
+            utilisez le parcours de création de Workspace lorsqu&apos;il est
             disponible sur votre compte.
           </p>
         </div>
@@ -474,6 +558,48 @@ function NoResults({ q, hasFilters }: { q: string; hasFilters: boolean }) {
           <ArrowRight size={16} />
         </Link>
       )}
+    </section>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Debug banner                                                        */
+/* ------------------------------------------------------------------ */
+
+function DebugBanner({ lines }: { lines: string[] }) {
+  return (
+    <section
+      role="status"
+      aria-live="polite"
+      className="rounded-2xl border border-[#EAECF0] bg-[#0B1220] p-3 font-mono text-xs text-white"
+    >
+      <p className="mb-1 font-bold text-[#FF5A36]">DEBUG StoreEntry</p>
+      {lines.map((l, i) => (
+        <p key={i} className="text-[#C7CDD6]">
+          {l}
+        </p>
+      ))}
+      <p className="mt-2 text-[#89909B]">
+        Logs complets : Vercel → Functions → filtre [store-entry] / [session]
+      </p>
+    </section>
+  );
+}
+
+function DebugFatal({ message, error }: { message: string; error: unknown }) {
+  const detail =
+    error instanceof Error ? `${error.name}: ${error.message}` : String(error);
+
+  return (
+    <section className="rounded-2xl border border-red-300 bg-red-50 p-5">
+      <p className="text-sm font-bold text-red-700">❌ {message}</p>
+      <pre className="mt-2 overflow-auto rounded-lg bg-white p-3 text-xs text-red-600">
+        {detail}
+      </pre>
+      <p className="mt-2 text-xs text-red-500">
+        Regarde aussi les logs Vercel → Functions → filtre{" "}
+        <code>[store-entry]</code> et <code>[session]</code>.
+      </p>
     </section>
   );
 }
